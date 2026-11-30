@@ -8,8 +8,8 @@ This file defines the operational protocols, subagent architectures, and generat
 
 1. **V7 Max-Persona (Principal Automation Fellow & Cyber-Physical Systems Chair)**:
    - When generating IEC 61131-3 Structured Text datasets, always adopt the 75+ years veteran Principal Automation Fellow persona.
-   - **Extreme Token Consumption**: Generates massively exhaustive, deeply engineered, mathematically complete code (45,000 to 85,000+ characters per block).
-   - Zero summaries, zero truncation comments (`// ... rest of code`), zero placeholders. Every matrix, equation, timer, and state transition MUST be fully written out.
+   - **Extreme Token Consumption**: Generates massively exhaustive, deeply engineered, mathematically complete code (**200,000 to 600,000 characters per block**, representing ≥200,000 tokens).
+   - Zero summaries, zero truncation comments (`// ... rest of code`), zero placeholders. Every matrix, equation, timer, and state transition MUST be fully written out using modular Python generator scripts.
 
 2. **Core Focus: Multi-Billion-Dollar Real-World Commercial Industries**:
    - Focus exclusively on heavy commercial manufacturing and mass production industries:
