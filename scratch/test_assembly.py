@@ -1,36 +1,40 @@
+# scratch/test_assembly.py
 import sys
 import os
-import re
 
-from sec1_vars import get_sec1
-from sec2_init_tmr import get_sec2
-from sec3_observers import get_sec3
-from sec4_mpc import get_sec4
-from sec5_fsm import get_sec5
-from sec6_alarms import get_sec6
+from build_biw_framing import get_var_block
+from generate_phases import get_phase1_tmr
+from generate_phase2 import get_phase2_observer
+from generate_phase3 import get_phase3_mpc
+from generate_phase4 import get_phase4_packml
+from generate_phase5 import get_phase5_alarms
+from generate_phase6 import get_phase6_safety
+from generate_phase7 import get_phase7_telemetry
 
-sys.path.append(os.path.abspath("."))
-from validate_iec import validate_iec_st
+def assemble():
+    p0 = get_var_block()
+    p1 = get_phase1_tmr()
+    p2 = get_phase2_observer()
+    p3 = get_phase3_mpc()
+    p4 = get_phase4_packml()
+    p5 = get_phase5_alarms()
+    p6 = get_phase6_safety()
+    p7 = get_phase7_telemetry()
 
-def test_full_st():
-    parts = [
-        get_sec1(),
-        get_sec2(),
-        get_sec3(),
-        get_sec4(),
-        get_sec5(),
-        get_sec6()
-    ]
-    full_code = "".join(parts)
-    print("Full ST Code Length (characters):", len(full_code))
-    
-    errs = validate_iec_st(full_code)
-    if errs:
-        print("VALIDATION ERRORS FOUND:")
-        for e in errs:
-            print(" -", e)
-    else:
-        print("PERFECT! validate_iec_st passed with 0 errors!")
+    full_st = "\n".join([p0, p1, p2, p3, p4, p5, p6, p7])
+    print(f"Total ST character count: {len(full_st):,} chars")
+    print(f"Part 0 (VAR):    {len(p0):,} chars")
+    print(f"Part 1 (TMR):    {len(p1):,} chars")
+    print(f"Part 2 (Obs):    {len(p2):,} chars")
+    print(f"Part 3 (MPC):    {len(p3):,} chars")
+    print(f"Part 4 (PackML): {len(p4):,} chars")
+    print(f"Part 5 (Alarms): {len(p5):,} chars")
+    print(f"Part 6 (Safety): {len(p6):,} chars")
+    print(f"Part 7 (Telem):  {len(p7):,} chars")
+
+    with open("scratch/test_out.st", "w", encoding="utf-8") as f:
+        f.write(full_st)
+    print("Wrote scratch/test_out.st")
 
 if __name__ == "__main__":
-    test_full_st()
+    assemble()

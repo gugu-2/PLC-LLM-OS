@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""
+scratch/gen_phase6_safety.py
+Phase 6: Safety SIS / ISO 13849-1 Category 4 PL e Dual-Channel Interlocks
+Dual-channel door interlocks, light curtains, vacuum fast crowbar thyristor dump (<12 ms),
+EDM contactor monitoring, and fail-safe hardware shutdown commands.
+"""
+
+def generate_phase6_safety():
+    lines = []
+    def add(t=""): lines.append(t)
+
+    add("(* ==================================================================================================================== *)")
+    add("(* PHASE 6: SAFETY INSTRUMENTED SYSTEM (SIS / SIF) ISO 13849-1 CATEGORY 4 PL e INTERLOCKS                              *)")
+    add("(* DUAL-CHANNEL CROSS-MONITORING, FAST HARDWARE VACUUM CROWBAR (<12 ms), EDM TIMERS & EMERGENCY SHUTDOWN               *)")
+    add("(* ==================================================================================================================== *)")
+    add("")
+
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("(* DUAL-CHANNEL RADIATION SHIELDING DOOR INTERLOCK CROSS-MONITORING                                                    *)")
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("bSafetyDoorDiscrepancy := (bSafetyDoorSwitch_ChA <> bSafetyDoorSwitch_ChB);")
+    add("IF bSafetyDoorDiscrepancy THEN")
+    add("    IF nTMR_SafetyDiscrepancyTimer < 50 THEN")
+    add("        nTMR_SafetyDiscrepancyTimer := nTMR_SafetyDiscrepancyTimer + 1; (* 1 ms increment *)")
+    add("    ELSE")
+    add("        bSafetyCircuitHealthy := FALSE;")
+    add("    END_IF;")
+    add("ELSE")
+    add("    IF bSafetyDoorSwitch_ChA AND bSafetyDoorSwitch_ChB THEN")
+    add("        nTMR_SafetyDiscrepancyTimer := 0;")
+    add("    END_IF;")
+    add("END_IF;")
+    add("")
+
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("(* INFEED PINCH-POINT SAFETY LIGHT CURTAIN DUAL-CHANNEL EVALUATION                                                      *)")
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("bFillerCurtainDiscrepancy := (bFillerCurtain_ChA <> bFillerCurtain_ChB);")
+    add("IF bFillerCurtainDiscrepancy OR NOT bFillerCurtain_ChA OR NOT bFillerCurtain_ChB THEN")
+    add("    bSafetyCircuitHealthy := FALSE;")
+    add("END_IF;")
+    add("")
+
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("(* HARDWARE EMERGENCY CROWBAR DUMP TRIGGER & RADIATION LEAKAGE TRIP (<12 ms FAST DISCHARGE)                            *)")
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("IF NOT bEmergencyCrowbarTrip OR bTrip_Rad_HH OR (rLeadShieldRadiation_uSv >= 2.500000) THEN")
+    add("    bCrowbarFiredLatched := TRUE;")
+    add("    bEBeamCrowbarDump_Cmd := TRUE;  (* Fire high-speed crowbar thyristor into grounding dump resistor *)")
+    add("    bEBeamShutterOpen_Cmd := FALSE; (* Snap shut lead-shielded beam shutter *)")
+    add("    rEBeam_HV_Modulator_Cmd_kV := 0.000000;")
+    add("    rEBeam_FilamentHeating_Cmd_mA := 0.000000;")
+    add("    bEBeamEmissionActive := FALSE;")
+    add("END_IF;")
+    add("")
+
+    add("(* Master Emergency Stop Circuit Status *)")
+    add("IF NOT bEStopSafetyCircuitOK THEN")
+    add("    bSafetyCircuitHealthy := FALSE;")
+    add("END_IF;")
+    add("")
+
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("(* CATEGORY 4 FAIL-SAFE INTERLOCK ENFORCEMENT & ACTUATOR ISOLATION                                                     *)")
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("IF NOT bSafetyCircuitHealthy OR bCrowbarFiredLatched OR NOT bEStopSafetyCircuitOK OR")
+    add("   bTrip_HV_HH OR bTrip_HV_LL OR bTrip_Press_LL OR bTrip_ProdP_HH THEN")
+    add("    bEmergencyShutdownActive := TRUE;")
+    add("    bSystemActive := FALSE;")
+    add("    bSystemReady := FALSE;")
+    add("    bProductionInterrupted := TRUE;")
+    add("")
+    add("    (* Immediate Fail-Safe De-energization of all prime movers, radiation and product valves *)")
+    add("    rMainDriveSpeedSetpoint_RPM := 0.000000;")
+    add("    rEBeam_HV_Modulator_Cmd_kV := 0.000000;")
+    add("    rEBeam_FilamentHeating_Cmd_mA := 0.000000;")
+    add("    bEBeamShutterOpen_Cmd := FALSE;")
+    add("    rCoriolisValveLift_Cmd_pct := 0.000000;")
+    add("    rUltrasonicGeneratorPower_Cmd_W := 0.000000;")
+    add("    bProductInfeedValve_Open := FALSE;")
+    add("    bNitrogenPurgeValve_Open := FALSE;")
+    add("    bCIP_CausticSupplyValve_Open := FALSE;")
+    add("    bCIP_AcidSupplyValve_Open := FALSE;")
+    add("    bSIP_CleanSteamValve_Open := FALSE;")
+    add("ELSE")
+    add("    bEmergencyShutdownActive := FALSE;")
+    add("END_IF;")
+    add("")
+
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("(* MANUAL SAFETY RESET & EXTERNAL DEVICE MONITORING (EDM) LATCH RELEASE                                                 *)")
+    add("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    add("IF bResetFaults AND bEStopSafetyCircuitOK AND bSafetyDoorSwitch_ChA AND bSafetyDoorSwitch_ChB AND")
+    add("   bFillerCurtain_ChA AND bFillerCurtain_ChB AND bEmergencyCrowbarTrip AND")
+    add("   NOT bTrip_Rad_HH AND (rLeadShieldRadiation_uSv < 0.800000) THEN")
+    add("    bCrowbarFiredLatched := FALSE;")
+    add("    bEBeamCrowbarDump_Cmd := FALSE;")
+    add("    bSafetyCircuitHealthy := TRUE;")
+    add("    bProductionInterrupted := FALSE;")
+    add("END_IF;")
+    add("")
+
+    return "\n".join(lines)
+
+if __name__ == "__main__":
+    t = generate_phase6_safety()
+    print(f"Phase 6 Safety lines: {len(t.splitlines())}, chars: {len(t)}")

@@ -1,0 +1,182 @@
+# scratch/cnc_p3_tmr.py
+# Phase 1: Multi-Channel 2oo3 TMR Voting
+
+def get_tmr_block():
+    lines = []
+    def add(t=""): lines.append(t)
+
+    add("(* ==================================================================================================== *)")
+    add("(* PHASE 1: MULTI-CHANNEL 2oo3 TMR SENSOR VOTING WITH DISCREPANCY TIMERS & BUMPLESS DEGRADATION         *)")
+    add("(* Reference Standards: IEC 61508 SIL-3 / ISO 13849-1 PL e / IEC 61131-3 Deterministic Execution        *)")
+    add("(* 4 Distinct Sensor Triads (12 Total Sub-Triad Redundancy Blocks):                                    *)")
+    add("(*   1. Gantry Linear Optical Absolute Encoders (X1 Master, X2 Slave, Y Crossbeam, Z Ram)              *)")
+    add("(*   2. Spindle Bearing 4-Wire Pt100 RTDs (Front Bearing, Rear Bearing, Motor Stator Core)              *)")
+    add("(*   3. Hydrostatic Rail Pressure Transducers (X1/X2 Pocket, Y Pocket, Z Ram Pocket)                   *)")
+    add("(*   4. Contactless Laser Tool Setter Receivers (Beam Optical Intensity, Sub-Microsecond Trip Logic)    *)")
+    add("(* ==================================================================================================== *)")
+    add("")
+
+    # Map of triads: (tag, inputA, inputB, inputC, is_bool)
+    triads = [
+        ("X1_Enc", "rX1_Enc_Raw_ChA", "rX1_Enc_Raw_ChB", "rX1_Enc_Raw_ChC", False, "Gantry X1 Master Linear Optical Encoder [um]"),
+        ("X2_Enc", "rX2_Enc_Raw_ChA", "rX2_Enc_Raw_ChB", "rX2_Enc_Raw_ChC", False, "Gantry X2 Slave Linear Optical Encoder [um]"),
+        ("Y_Enc",  "rY_Enc_Raw_ChA",  "rY_Enc_Raw_ChB",  "rY_Enc_Raw_ChC",  False, "Crossbeam Y Linear Optical Encoder [um]"),
+        ("Z_Enc",  "rZ_Enc_Raw_ChA",  "rZ_Enc_Raw_ChB",  "rZ_Enc_Raw_ChC",  False, "Ram Vertical Z Linear Optical Encoder [um]"),
+        ("Temp_FrontBrg", "rSpindleBearingFront_Temp_ChA", "rSpindleBearingFront_Temp_ChB", "rSpindleBearingFront_Temp_ChC", False, "Spindle Front Quad-Angular Contact Bearing RTD [deg C]"),
+        ("Temp_RearBrg",  "rSpindleBearingRear_Temp_ChA",  "rSpindleBearingRear_Temp_ChB",  "rSpindleBearingRear_Temp_ChC",  False, "Spindle Rear Dual-Roller Bearing RTD [deg C]"),
+        ("Temp_Stator",   "rSpindleStator_Temp_ChA",       "rSpindleStator_Temp_ChB",       "rSpindleStator_Temp_ChC",       False, "Spindle Synchronous Motor Stator Copper RTD [deg C]"),
+        ("Press_RailX",   "rRailPress_X_ChA",              "rRailPress_X_ChB",              "rRailPress_X_ChC",              False, "Gantry X Guideway Hydrostatic Pocket Pressure [bar]"),
+        ("Press_RailY",   "rRailPress_Y_ChA",              "rRailPress_Y_ChB",              "rRailPress_Y_ChC",              False, "Crossbeam Y Guideway Hydrostatic Pocket Pressure [bar]"),
+        ("Press_RailZ",   "rRailPress_Z_ChA",              "rRailPress_Z_ChB",              "rRailPress_Z_ChC",              False, "Ram Z Guideway Hydrostatic Pocket Pressure [bar]"),
+        ("Laser_Intens",  "rLaserReceiver_Intens_ChA",     "rLaserReceiver_Intens_ChB",     "rLaserReceiver_Intens_ChC",     False, "Contactless Laser Receiver Optical Intensity [%]"),
+        ("Laser_Trip",    "bLaserBeamBlocked_ChA",         "bLaserBeamBlocked_ChB",         "bLaserBeamBlocked_ChC",         True,  "Contactless Laser Beam Break Comparator Trigger Trip")
+    ]
+
+    for tag, inA, inB, inC, is_bool, desc in triads:
+        add(f"(* -------------------------------------------------------------------------------------------------- *)")
+        add(f"(* TMR SUB-TRIAD: {tag} — {desc} *)")
+        add(f"(* -------------------------------------------------------------------------------------------------- *)")
+
+        if not is_bool:
+            # 1. Delta Calculations
+            add(f"IF ({inA} >= {inB}) THEN")
+            add(f"    rTMR_{tag}_DiffAB := {inA} - {inB};")
+            add("ELSE")
+            add(f"    rTMR_{tag}_DiffAB := {inB} - {inA};")
+            add("END_IF;")
+            add("")
+            add(f"IF ({inB} >= {inC}) THEN")
+            add(f"    rTMR_{tag}_DiffBC := {inB} - {inC};")
+            add("ELSE")
+            add(f"    rTMR_{tag}_DiffBC := {inC} - {inB};")
+            add("END_IF;")
+            add("")
+            add(f"IF ({inC} >= {inA}) THEN")
+            add(f"    rTMR_{tag}_DiffCA := {inC} - {inA};")
+            add("ELSE")
+            add(f"    rTMR_{tag}_DiffCA := {inA} - {inC};")
+            add("END_IF;")
+            add("")
+
+            # 2. Discrepancy accumulation timers (1 ms task execution)
+            add(f"IF (rTMR_{tag}_DiffAB > rTMR_{tag}_DiscrepTol) THEN")
+            add(f"    tTMR_{tag}_TimerAB := tTMR_{tag}_TimerAB + T#1MS;")
+            add("ELSE")
+            add(f"    tTMR_{tag}_TimerAB := T#0MS;")
+            add("END_IF;")
+            add("")
+            add(f"IF (rTMR_{tag}_DiffBC > rTMR_{tag}_DiscrepTol) THEN")
+            add(f"    tTMR_{tag}_TimerBC := tTMR_{tag}_TimerBC + T#1MS;")
+            add("ELSE")
+            add(f"    tTMR_{tag}_TimerBC := T#0MS;")
+            add("END_IF;")
+            add("")
+            add(f"IF (rTMR_{tag}_DiffCA > rTMR_{tag}_DiscrepTol) THEN")
+            add(f"    tTMR_{tag}_TimerCA := tTMR_{tag}_TimerCA + T#1MS;")
+            add("ELSE")
+            add(f"    tTMR_{tag}_TimerCA := T#0MS;")
+            add("END_IF;")
+            add("")
+
+            # 3. Channel Health Qualification
+            add(f"IF (tTMR_{tag}_TimerAB > T#50MS) AND (tTMR_{tag}_TimerCA > T#50MS) THEN")
+            add(f"    bTMR_{tag}_HealthA := FALSE;")
+            add("ELSE")
+            add(f"    bTMR_{tag}_HealthA := TRUE;")
+            add("END_IF;")
+            add("")
+            add(f"IF (tTMR_{tag}_TimerAB > T#50MS) AND (tTMR_{tag}_TimerBC > T#50MS) THEN")
+            add(f"    bTMR_{tag}_HealthB := FALSE;")
+            add("ELSE")
+            add(f"    bTMR_{tag}_HealthB := TRUE;")
+            add("END_IF;")
+            add("")
+            add(f"IF (tTMR_{tag}_TimerBC > T#50MS) AND (tTMR_{tag}_TimerCA > T#50MS) THEN")
+            add(f"    bTMR_{tag}_HealthC := FALSE;")
+            add("ELSE")
+            add(f"    bTMR_{tag}_HealthC := TRUE;")
+            add("END_IF;")
+            add("")
+
+            # 4. Mode Selection & Median / Average Computation
+            add(f"IF bTMR_{tag}_HealthA AND bTMR_{tag}_HealthB AND bTMR_{tag}_HealthC THEN")
+            add(f"    nTMR_{tag}_Mode := 3; (* Full 2oo3 Triple Redundancy *)")
+            add(f"    IF (({inA} >= {inB}) AND ({inA} <= {inC})) OR (({inA} <= {inB}) AND ({inA} >= {inC})) THEN")
+            add(f"        rTMR_{tag}_Voted := {inA};")
+            add(f"    ELSIF (({inB} >= {inA}) AND ({inB} <= {inC})) OR (({inB} <= {inA}) AND ({inB} >= {inC})) THEN")
+            add(f"        rTMR_{tag}_Voted := {inB};")
+            add("    ELSE")
+            add(f"        rTMR_{tag}_Voted := {inC};")
+            add("    END_IF;")
+            add(f"ELSIF bTMR_{tag}_HealthA AND bTMR_{tag}_HealthB THEN")
+            add(f"    nTMR_{tag}_Mode := 2; (* 1oo2 Degraded Mode: Averaging Channels A and B *)")
+            add(f"    rTMR_{tag}_Voted := 0.5 * ({inA} + {inB});")
+            add(f"ELSIF bTMR_{tag}_HealthB AND bTMR_{tag}_HealthC THEN")
+            add(f"    nTMR_{tag}_Mode := 2; (* 1oo2 Degraded Mode: Averaging Channels B and C *)")
+            add(f"    rTMR_{tag}_Voted := 0.5 * ({inB} + {inC});")
+            add(f"ELSIF bTMR_{tag}_HealthC AND bTMR_{tag}_HealthA THEN")
+            add(f"    nTMR_{tag}_Mode := 2; (* 1oo2 Degraded Mode: Averaging Channels C and A *)")
+            add(f"    rTMR_{tag}_Voted := 0.5 * ({inC} + {inA});")
+            add(f"ELSIF bTMR_{tag}_HealthA THEN")
+            add(f"    nTMR_{tag}_Mode := 1; (* 1oo1 Critical Fallback Mode: Channel A Single Sensor *)")
+            add(f"    rTMR_{tag}_Voted := {inA};")
+            add(f"ELSIF bTMR_{tag}_HealthB THEN")
+            add(f"    nTMR_{tag}_Mode := 1; (* 1oo1 Critical Fallback Mode: Channel B Single Sensor *)")
+            add(f"    rTMR_{tag}_Voted := {inB};")
+            add(f"ELSIF bTMR_{tag}_HealthC THEN")
+            add(f"    nTMR_{tag}_Mode := 1; (* 1oo1 Critical Fallback Mode: Channel C Single Sensor *)")
+            add(f"    rTMR_{tag}_Voted := {inC};")
+            add("ELSE")
+            add(f"    nTMR_{tag}_Mode := 0; (* Fault: All 3 Channels Invalid *)")
+            add(f"    rTMR_{tag}_Voted := rTMR_{tag}_Filt; (* Retain last good filtered value *)")
+            add("END_IF;")
+            add("")
+
+            # 5. Bumpless Slew Rate Clamping
+            add(f"rMathTemp1 := rTMR_{tag}_Voted - rTMR_{tag}_Filt;")
+            add(f"IF (rMathTemp1 > rTMR_{tag}_MaxSlew) THEN")
+            add(f"    rTMR_{tag}_Filt := rTMR_{tag}_Filt + rTMR_{tag}_MaxSlew;")
+            add(f"ELSIF (rMathTemp1 < -rTMR_{tag}_MaxSlew) THEN")
+            add(f"    rTMR_{tag}_Filt := rTMR_{tag}_Filt - rTMR_{tag}_MaxSlew;")
+            add("ELSE")
+            add(f"    rTMR_{tag}_Filt := rTMR_{tag}_Voted;")
+            add("END_IF;")
+            add("")
+        else:
+            # Boolean 2oo3 Voting for Laser Trip
+            add(f"(* Boolean 2oo3 Majority Voting: 2 or more channels must agree *)")
+            add(f"IF ({inA} AND {inB}) OR ({inB} AND {inC}) OR ({inC} AND {inA}) THEN")
+            add(f"    rTMR_{tag}_Voted := 1.0;")
+            add(f"    rTMR_{tag}_Filt  := 1.0;")
+            add("ELSE")
+            add(f"    rTMR_{tag}_Voted := 0.0;")
+            add(f"    rTMR_{tag}_Filt  := 0.0;")
+            add("END_IF;")
+            add("")
+            add(f"(* Check Discrepancy for Laser Trip *)")
+            add(f"IF ({inA} <> {inB}) THEN")
+            add(f"    tTMR_{tag}_TimerAB := tTMR_{tag}_TimerAB + T#1MS;")
+            add("ELSE")
+            add(f"    tTMR_{tag}_TimerAB := T#0MS;")
+            add("END_IF;")
+            add("")
+            add(f"IF ({inB} <> {inC}) THEN")
+            add(f"    tTMR_{tag}_TimerBC := tTMR_{tag}_TimerBC + T#1MS;")
+            add("ELSE")
+            add(f"    tTMR_{tag}_TimerBC := T#0MS;")
+            add("END_IF;")
+            add("")
+            add(f"IF ({inC} <> {inA}) THEN")
+            add(f"    tTMR_{tag}_TimerCA := tTMR_{tag}_TimerCA + T#1MS;")
+            add("ELSE")
+            add(f"    tTMR_{tag}_TimerCA := T#0MS;")
+            add("END_IF;")
+            add("")
+            add(f"IF (tTMR_{tag}_TimerAB > T#20MS) OR (tTMR_{tag}_TimerBC > T#20MS) OR (tTMR_{tag}_TimerCA > T#20MS) THEN")
+            add(f"    nTMR_{tag}_Mode := 2; (* Degraded 1oo2 Boolean Trip Status *)")
+            add("ELSE")
+            add(f"    nTMR_{tag}_Mode := 3; (* Full 2oo3 Healthy *)")
+            add("END_IF;")
+            add("")
+
+    return "\n".join(lines)

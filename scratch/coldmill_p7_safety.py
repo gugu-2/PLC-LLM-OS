@@ -1,0 +1,118 @@
+# scratch/coldmill_p7_safety.py
+"""
+Phase 7: ISO 13849-1 Category 4 PL e / IEC 62061 SIL 3 Mill Safety Interlocks
+System: 4-High Single-Stand Cold Reversing Rolling Mill
+Safety Functions:
+  1. Dual-Channel Perimeter Enclosure Safety Gate Discrepancy Monitoring (50 ms timeout)
+  2. Dual-Channel Emergency Stop Safety Chain Cross-Evaluation (30 ms timeout)
+  3. Strip Break / Cobble Fast Hydraulic Roll Dump (< 25 ms actuation)
+  4. Entry & Exit Pinch Point Optical Safety Light Curtain Monitoring
+  5. High-Pressure Hydraulic Power Unit Safety Dump & Accumulator Isolation
+"""
+
+def generate_safety():
+    lines = []
+    lines.append("(* ========================================================================================= *)")
+    lines.append("(* === PHASE 6: SAFETY INSTRUMENTED SYSTEM (SIS / SIF) ISO 13849-1 CATEGORY 4 PL e INTERLOCKS === *)")
+    lines.append("(* ========================================================================================= *)")
+    lines.append("")
+
+    # 1. Dual-Channel Gate Switch Cross-Monitoring
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("(* 1. DUAL-CHANNEL PERIMETER SAFETY GATE MONITORING (PL e Cat 4, 50 ms Discrepancy Window)   *)")
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("IF bSafetyGateClosed_ChA <> bSafetyGateClosed_ChB THEN")
+    lines.append("    rSafety_GateDiscrepancyTimer_s := rSafety_GateDiscrepancyTimer_s + rCycleTimeSec;")
+    lines.append("    IF rSafety_GateDiscrepancyTimer_s >= 0.050 THEN")
+    lines.append("        bSafety_DualChannelGateOK := FALSE;")
+    lines.append("        dwAlarmWord1 := dwAlarmWord1 OR 16#00000004; (* Gate Cross-Channel Discrepancy Trip *)")
+    lines.append("        bMillFaultTrip := TRUE;")
+    lines.append("        nPackML_State := 16; (* EMERGENCY_ROLL_DUMP *)")
+    lines.append("    END_IF;")
+    lines.append("ELSE")
+    lines.append("    rSafety_GateDiscrepancyTimer_s := 0.0;")
+    lines.append("    bSafety_DualChannelGateOK := bSafetyGateClosed_ChA AND bSafetyGateClosed_ChB;")
+    lines.append("END_IF;")
+    lines.append("")
+
+    # 2. Dual-Channel E-Stop Chain Cross-Monitoring
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("(* 2. DUAL-CHANNEL EMERGENCY STOP CHAIN CROSS-EVALUATION (30 ms Discrepancy Window)        *)")
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("IF bEStopHealthy_ChA <> bEStopHealthy_ChB THEN")
+    lines.append("    rSafety_EStopDiscrepancyTimer_s := rSafety_EStopDiscrepancyTimer_s + rCycleTimeSec;")
+    lines.append("    IF rSafety_EStopDiscrepancyTimer_s >= 0.030 THEN")
+    lines.append("        bSafety_DualChannelEStopOK := FALSE;")
+    lines.append("        dwAlarmWord1 := dwAlarmWord1 OR 16#00000008; (* E-Stop Channel Discrepancy Trip *)")
+    lines.append("        bMillFaultTrip := TRUE;")
+    lines.append("        nPackML_State := 16; (* EMERGENCY_ROLL_DUMP *)")
+    lines.append("    END_IF;")
+    lines.append("ELSE")
+    lines.append("    rSafety_EStopDiscrepancyTimer_s := 0.0;")
+    lines.append("    bSafety_DualChannelEStopOK := bEStopHealthy_ChA AND bEStopHealthy_ChB;")
+    lines.append("END_IF;")
+    lines.append("")
+    lines.append("IF (NOT bSafety_DualChannelEStopOK) THEN")
+    lines.append("    dwAlarmWord1 := dwAlarmWord1 OR 16#00000010; (* Master E-Stop Activated *)")
+    lines.append("    bMillFaultTrip := TRUE;")
+    lines.append("    nPackML_State := 16; (* EMERGENCY_ROLL_DUMP *)")
+    lines.append("END_IF;")
+    lines.append("")
+
+    # 3. Strip Break / Cobble Fast Roll Dump (< 25 ms)
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("(* 3. STRIP BREAK & COBBLE DETECTION FAST HYDRAULIC ROLL DUMP (< 25 ms ACTUATION)           *)")
+    lines.append("(* Intercepts laser break detectors and sudden tension loss during rolling                   *)")
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("IF bMillRollingActive THEN")
+    lines.append("    IF bStripBreakSensor_Entry OR bStripBreakSensor_Exit THEN")
+    lines.append("        bSafety_StripSnapFastDumpTrip := TRUE;")
+    lines.append("        dwAlarmWord1 := dwAlarmWord1 OR 16#00000020; (* Optical Strip Break Detected *)")
+    lines.append("        bMillFaultTrip := TRUE;")
+    lines.append("        nPackML_State := 16; (* EMERGENCY_ROLL_DUMP *)")
+    lines.append("    END_IF;")
+    lines.append("END_IF;")
+    lines.append("")
+    lines.append("(* Actuate Fast Hydraulic Roll Dump Valve Cartridges (< 25 ms response) *)")
+    lines.append("IF bSafety_StripSnapFastDumpTrip OR bSafetyDumpActive THEN")
+    lines.append("    bSafetyDumpActive := TRUE;")
+    lines.append("    rServoValveFlow_WS_lpm := -120.0; (* Retract Gap Work-Side *)")
+    lines.append("    rServoValveFlow_DS_lpm := -120.0; (* Retract Gap Drive-Side *)")
+    lines.append("    rMainDriveSpeedRef_mpm := 0.0;")
+    lines.append("    rMainDriveSpeedTrim_mpm := 0.0;")
+    lines.append("    rEntryReelTorqueRef_kNm := 0.0;")
+    lines.append("    rExitReelTorqueRef_kNm := 0.0;")
+    lines.append("END_IF;")
+    lines.append("")
+
+    # 4. Entry and Exit Light Curtains
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("(* 4. ENTRY & EXIT PINCH POINT OPTICAL SAFETY LIGHT CURTAIN INTERLOCKS                       *)")
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("IF (NOT bLightCurtain_Entry_Clear) OR (NOT bLightCurtain_Exit_Clear) THEN")
+    lines.append("    IF bMillRollingActive AND (rMainDriveSpeedRef_mpm > 15.0) THEN")
+    lines.append("        dwAlarmWord1 := dwAlarmWord1 OR 16#00000040; (* Pinch Point Light Curtain Violation *)")
+    lines.append("        bMillFaultTrip := TRUE;")
+    lines.append("        nPackML_State := 16; (* EMERGENCY_ROLL_DUMP *)")
+    lines.append("    END_IF;")
+    lines.append("END_IF;")
+    lines.append("")
+
+    # 5. High-Pressure HPU Accumulator Isolation
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("(* 5. HIGH-PRESSURE HYDRAULIC ACCUMULATOR SAFETY ISOLATION & SHUTOFF                        *)")
+    lines.append("(* ----------------------------------------------------------------------------------------- *)")
+    lines.append("IF (rHydraulicPressure_A_bar < 200.0) OR (NOT bHydraulicPressureSwitchOK) THEN")
+    lines.append("    bSafety_HPUAccumulatorIsolation := TRUE;")
+    lines.append("    dwAlarmWord2 := dwAlarmWord2 OR 16#00000001; (* Low Hydraulic System Supply Pressure *)")
+    lines.append("    bMillFaultTrip := TRUE;")
+    lines.append("    nPackML_State := 16; (* EMERGENCY_ROLL_DUMP *)")
+    lines.append("ELSE")
+    lines.append("    bSafety_HPUAccumulatorIsolation := FALSE;")
+    lines.append("END_IF;")
+    lines.append("")
+    return "\n".join(lines)
+
+if __name__ == "__main__":
+    code = generate_safety()
+    print(f"Phase 7 Generated Characters: {len(code):,}")

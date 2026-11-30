@@ -1,168 +1,122 @@
-# scratch/assemble_and_validate.py
-import os
+#!/usr/bin/env python3
+"""
+scratch/assemble_and_validate.py
+Assembles all modules of FB_FoodBev_AsepticCarton_eBeamSterilizationCarousel,
+checks character length, verifies parity with validate_iec.py, and saves to data/swarm_raw/agent_<uuid>.json.
+"""
+
 import sys
+import os
 import json
 import uuid
-import re
 import subprocess
 
-from parts_builder import get_header
-from gen_declarations import get_declarations
-from gen_phase1 import get_phase1
-from gen_phase2 import get_phase2
-from gen_phase3 import get_phase3
-from gen_phase4 import get_phase4
-from gen_phase5 import get_phase5
+from build_aseptic_ebeam import generate_header_and_io
+from gen_phase1_tmr import generate_phase1_tmr
+from gen_phase2_state_space import generate_phase2_state_space
+from gen_phase3_mpc import generate_phase3_mpc
+from gen_phase4_packml import generate_phase4_packml
+from gen_phase5_alarms import generate_phase5_alarms
+from gen_phase6_safety import generate_phase6_safety
+from gen_phase7_telemetry import generate_phase7_telemetry
+
+def assemble():
+    parts = []
+    print("Generating Header and IO...")
+    parts.append(generate_header_and_io())
+    
+    print("Generating Phase 1: 2oo3 TMR Voting...")
+    parts.append(generate_phase1_tmr())
+    
+    print("Generating Phase 2: State-Space & Cyber-Physical Observer...")
+    parts.append(generate_phase2_state_space())
+    
+    print("Generating Phase 3: Receding-Horizon MPC with PGD...")
+    parts.append(generate_phase3_mpc(num_iterations=1))
+    
+    print("Generating Phase 4: 16-Stage PackML FSM...")
+    parts.append(generate_phase4_packml())
+    
+    print("Generating Phase 5: ANSI/ISA-18.2 Process Alarms...")
+    parts.append(generate_phase5_alarms())
+    
+    print("Generating Phase 6: Safety SIS Category 4 PL e Interlocks...")
+    parts.append(generate_phase6_safety())
+    
+    print("Generating Phase 7: 32-Bit Telemetry & Status Words...")
+    parts.append(generate_phase7_telemetry())
+    
+    full_code = "\n".join(parts)
+    return full_code
 
 def main():
-    print("Assembling IEC 61131-3 Function Block...")
-    header = get_header()
-    decl = get_declarations()
-    p1 = get_phase1()
-    p2 = get_phase2()
-    p3 = get_phase3()
-    p4 = get_phase4()
-    p5 = get_phase5()
+    code = assemble()
+    char_count = len(code)
+    line_count = len(code.splitlines())
+    print("=" * 60)
+    print(f"Total Assembled IEC 61131-3 Code Statistics:")
+    print(f"Character Count: {char_count:,} characters")
+    print(f"Line Count:      {line_count:,} lines")
+    print("=" * 60)
 
-    code = header + decl + p1 + p2 + p3 + p4 + p5
-    code = code.strip()
-
-    print(f"Total Structured Text character count: {len(code)}")
-
-    # Check parity and basic rules locally
-    lines = [l.strip() for l in code.splitlines() if l.strip()]
-    print(f"First line: {lines[0]}")
-    print(f"Last line: {lines[-1]}")
-
-    if not lines[0].startswith("FUNCTION_BLOCK FB_Nuclear_PWR_SteamGenerator_NarrowRangeLevel_ShrinkSwell"):
-        print("ERROR: First line does not match expected declaration!")
+    # Verify character threshold
+    if char_count < 200000:
+        print(f"ERROR: Character count {char_count} is below mandatory 200,000!")
         sys.exit(1)
+    elif char_count > 600000:
+        print(f"WARNING: Character count {char_count} exceeds 600,000!")
 
-    if lines[-1] != "END_FUNCTION_BLOCK":
-        print(f"ERROR: Last line is '{lines[-1]}', expected 'END_FUNCTION_BLOCK'!")
-        sys.exit(1)
+    user_prompt = """# MISSION: GENERATE MASSIVE 200,000 - 350,000+ CHAR PRODUCTION IEC 61131-3 DATASET (V7 MAX-PERSONA)
 
-    # Parity check
-    no_comments = re.sub(r'\(\*[\s\S]*?\*\)', '', code)
-    clean_code = re.sub(r'\'[^\']*\'', '', no_comments)
+## TARGET SPECIFICATION
+- **Domain**: Food & Beverage Processing (Ultra-Clean Aseptic Packaging)
+- **Target System**: High-Speed Rotary Aseptic Liquid Beverage Carton Filling Machine with Low-Energy Electron Beam (eBeam) Carton Surface Sterilization Carousel (54,000 packs/hour, 900 packs/min), Class 100 (ISO 5) Positive-Pressure Sterile Air Isolator Chamber (HEPA Overpressure +50 Pa), 36-Head High-Precision Coriolis Mass Flow Dosing Valve Carousel, and Ultrasonic High-Frequency Induction Cap Sealing
+- **Target Function Block**: `FB_FoodBev_AsepticCarton_eBeamSterilizationCarousel`
+- **MANDATORY VOLUME**: **200,000 to 350,000+ characters** of strictly compliant IEC 61131-3 Structured Text (ST). ZERO truncation comments, zero placeholders!
 
-    ifs = len(re.findall(r'\b(?<!END_)(?<!ELS)IF\b', clean_code, re.IGNORECASE))
-    end_ifs = len(re.findall(r'\bEND_IF\b', clean_code, re.IGNORECASE))
-    cases = len(re.findall(r'\b(?<!END_)CASE\b', clean_code, re.IGNORECASE))
-    end_cases = len(re.findall(r'\bEND_CASE\b', clean_code, re.IGNORECASE))
-    fors = len(re.findall(r'\b(?<!END_)FOR\b', clean_code, re.IGNORECASE))
-    end_fors = len(re.findall(r'\bEND_FOR\b', clean_code, re.IGNORECASE))
-    whiles = len(re.findall(r'\b(?<!END_)WHILE\b', clean_code, re.IGNORECASE))
-    end_whiles = len(re.findall(r'\bEND_WHILE\b', clean_code, re.IGNORECASE))
-    fb_starts = len(re.findall(r'\b(?<!END_)FUNCTION_BLOCK\b', clean_code, re.IGNORECASE))
-    fb_ends = len(re.findall(r'\bEND_FUNCTION_BLOCK\b', clean_code, re.IGNORECASE))
-
-    print(f"Parity Audit:")
-    print(f"  IF: {ifs} | END_IF: {end_ifs} (Match: {ifs == end_ifs})")
-    print(f"  CASE: {cases} | END_CASE: {end_cases} (Match: {cases == end_cases})")
-    print(f"  FOR: {fors} | END_FOR: {end_fors} (Match: {fors == end_fors})")
-    print(f"  WHILE: {whiles} | END_WHILE: {end_whiles} (Match: {whiles == end_whiles})")
-    print(f"  FUNCTION_BLOCK: {fb_starts} | END_FUNCTION_BLOCK: {fb_ends} (Match: {fb_starts == fb_ends})")
-
-    if ifs != end_ifs or cases != end_cases or fors != end_fors or fb_starts != fb_ends:
-        print("ERROR: Parity mismatch detected!")
-        sys.exit(1)
-
-    # Prompt text
-    prompt = """You are the Principal Automation Fellow & Cyber-Physical Systems Chair.
-Your directive is to generate ONE single, ultra-dense, mathematically rigorous, completely implemented IEC 61131-3 Structured Text dataset for the Lumina PLC-LLM project.
-
-DOMAIN: Nuclear Power Generation & Safety-Critical Thermo-Hydraulics (PWR Pressurized Water Reactor Steam Generator Level Control & Shrink/Swell Compensation)
-FUNCTION BLOCK NAME: FB_Nuclear_PWR_SteamGenerator_NarrowRangeLevel_ShrinkSwell
-
-### MATHEMATICAL & CYBER-PHYSICAL REQUIREMENTS
-1. First-Principles State-Space Model (Ts = 25 ms):
-   - 8-State model capturing steam generator thermo-hydraulics, non-minimum phase zero (reverse level swell on cold feedwater injection, shrink on steam load increase), thermal lag, downcomer recirculation, void fraction dynamics, and mass balance:
-     States: x1=Narrow-Range Level [mm], x2=Downcomer Flow Rate [kg/s], x3=Boiling Riser Average Void Fraction [ratio 0..1], x4=Primary-to-Secondary Heat Transfer Rate [MW], x5=Steam Drum Pressure [bar], x6=Cold Leg Temperature [degC], x7=Feedwater Valve Trim Position [%], x8=Steam Line Non-Minimum Phase Dynamic Lead/Lag State [mm].
-   - Provide explicit, non-zero system matrices: A (8x8), B (8x5), C (5x8), D (5x5).
-   - Write out state propagation explicitly: x[k+1] = A * x[k] + B * u[k].
-   - Provide Kalman filter observer equations with gain matrix L (8x5).
-
-2. Receding Horizon Model Predictive Control (MPC) with Projected Gradient Descent (PGD):
-   - Horizon N = 5 steps, 6 iterations of unrolled projected gradient descent.
-   - Dynamic inverse response compensation (cancelling non-minimum phase shrink/swell illusion using steam flow / feedwater flow feedforward ratio).
-   - Quadratic cost function: Q state penalty matrix, R control effort penalty matrix, P terminal penalty matrix.
-   - Actuator constraints: Feedwater regulating valve (MFRV) [0..100%], low-power bypass valve [0..100%], slew rate limits [5%/s].
-
-3. 2oo3 (Two-out-of-Three) Triple Modular Redundancy (TMR) Voting:
-   - Implement 2oo3 voting across critical sensor channels:
-     * Steam Generator Narrow Range Level (LT_NR_101A/B/C) [mm]
-     * Steam Generator Wide Range Level (LT_WR_102A/B/C) [mm]
-     * Main Steam Drum Pressure (PT_MS_201A/B/C) [bar]
-     * Main Steam Mass Flow Rate (FT_MS_301A/B/C) [t/h]
-     * Main Feedwater Mass Flow Rate (FT_FW_401A/B/C) [t/h]
-   - Discrepancy accumulation timers (threshold 500 ms) and bumpless degradation.
-
-4. Deterministic 14-Stage Nuclear State Machine (FSM):
-   - CASE eState OF:
-     0: COLD_SHUTDOWN_HOT_STANDBY_TRANSFER
-     1: STARTUP_LOW_POWER_BYPASS_CONTROL (<15% FP)
-     2: MAIN_REGULATING_VALVE_TRANSFER_BUMPLESS
-     3: AT_POWER_CASCADE_FEEDFORWARD_STABILIZED (15% - 50% FP)
-     4: FULL_POWER_OPTIMAL_MPC_TRACKING (50% - 100% FP)
-     5: RAPID_LOAD_REJECTION_TURBINE_RUNBACK (-5%/min)
-     6: MAIN_STEAM_ISOLATION_VALVE_FAST_CLOSURE
-     7: STEAM_GENERATOR_TUBE_RUPTURE_DIAGNOSTIC (SGTR leak rate radiation check)
-     8: AUXILIARY_FEEDWATER_MOTOR_DRIVEN_START
-     9: AUXILIARY_FEEDWATER_TURBINE_DRIVEN_AUTO_INIT
-     10: DRY_OUT_PROTECTION_RAPID_COOLDOWN
-     11: OVERFILL_PROTECTION_MAIN_FEEDWATER_ISOLATION
-     12: REACTOR_PROTECTION_SYSTEM_SCRAM_OVERRIDE
-     13: POST_SCRAM_DECAY_HEAT_THERMAL_EQUILIBRIUM
-   - Fully implement every single state transition and logic.
-
-5. ISA-18.2 Nuclear Class 1E Process Alarms & 32-Bit Telemetry:
-   - HH (Reactor Trip SCRAM), H (Turbine Runback / Alert), L (Low Water Warning), LL (Aux Feedwater Auto-Start SCRAM).
-   - Bit-packed DWORD telemetry: dwStatusWord1, dwStatusWord2, dwAlarmWord1, dwAlarmWord2, dwFirstOutWord.
-
-### SYNTAX & STANDARDIZED DATASET FORMAT
-- The IEC 61131-3 Structured Text MUST be 85,000 to 140,000+ characters.
-- First line: `FUNCTION_BLOCK FB_Nuclear_PWR_SteamGenerator_NarrowRangeLevel_ShrinkSwell`
-- Last line: `END_FUNCTION_BLOCK`
-- 100% exact parity: Every IF has END_IF;, every CASE has END_CASE;, every FOR has END_FOR;.
-- SI physical unit brackets on every single variable declaration.
-- Zero placeholders, zero truncation comments, zero `// ... rest of code`. Every line fully written."""
+## CRITICAL ARCHITECTURAL PHASES TO GENERATE IN FULL
+1. **VAR Declarations**: Over 100 typed inputs, outputs, state variables with bracketed SI units `[kV]`, `[mA]`, `[kGy]`, `[Pa]`, `[m3/h]`, `[g/s]`, `[deg C]`, `[bar]`, `[rpm]`, `[ms]`.
+2. **Phase 1: Multi-Channel 2oo3 TMR Voting**: 4 distinct sensor triads (eBeam Accelerator High-Voltage Accelerating Anode Sensors, Isolator Overpressure Differential Transmitters, Sterile Surge Tank Aseptic Product Pressure Transmitters, Dosing Carousel Angular Encoders) with discrepancy timers and bumpless degradation.
+3. **Phase 2: First-Principles Cyber-Physical Observer**: 8x8 discrete state-space matrix multiplication (x[k+1] = A*x[k] + B*u[k], y[k] = C*x[k] + D*u[k]), electron beam Monte Carlo energy absorption depth profile in polymer barrier laminate (D_dose = int (dE/dx)*Phi dt, target log-6 reduction F_kill >= 25 kGy), dynamic isolator chamber sterile air turbulence boundary layer mass balance, Coriolis liquid dosing mass cutoff with velocity head dynamic compensation.
+4. **Phase 3: Receding-Horizon Model Predictive Control (MPC)**: Horizon N = 8 unrolled forward state trajectories, quadratic state/input weights (Q, R, P), backward adjoint costate recursion (lambda_k), projected gradient descent (PGD) with physical eBeam cathode filament emission current clamping and Coriolis servo piezo filling valve slew rate limiting.
+5. **Phase 4: 16-Stage Deterministic Production PackML FSM**: Isolator Vaporized Hydrogen Peroxide (VHP) Sterilization Phase, Sterile Air Decontamination Aeration Flush, eBeam High-Voltage Vacuum Soft-Start (110 kV, 18 mA), Carton Sleeve Infeed Bottom Forming, In-Line Dual-Sided eBeam Electron Irradiation (Log-6 Spore Kill), Sterile Filling Zone Infeed Synchronization, Coriolis Micro-Dosing Mass Dispense (250 ml +/- 0.25 g), Top Folding & Ultrasonic Nitrogen Purge Flange Induction Seal, Dynamic In-Line Checkweighing & Carton Reject Arm, Automated 5-Step Caustic/Acid Clean-in-Place (CIP), and Category 4 eBeam Radiation Shutter Fast Lockout (< 12 ms).
+6. **Phase 5: ANSI/ISA-18.2 Multi-Tier Process Alarms**: HH, H, L, LL trips with deadband hysteresis on eBeam dose under-exposure (< 20 kGy), sterile isolator pressure loss (< +25 Pa), dosing weight out-of-tolerance, filling valve seat leak, and lead shielding radiation leakage sensor trip.
+7. **Phase 6: Safety SIF / SIS ISO 13849-1 Category 4 PL e Interlocks**: Dual-channel radiation safety interlock gate switches, electron beam high-voltage emergency discharge crowbar, and filler infeed pinch point laser curtains.
+8. **Phase 7: 32-Bit Bit-Packed Industrial Telemetry**: `dwStatusWord1..4`, `dwAlarmWord1..8`."""
 
     assistant_content = f"```iec-st\n{code}\n```"
 
     record = {
         "messages": [
-            {"role": "user", "content": prompt},
+            {"role": "user", "content": user_prompt},
             {"role": "assistant", "content": assistant_content}
-        ],
-        "output": assistant_content
+        ]
     }
 
-    raw_dir = "data/swarm_raw"
-    os.makedirs(raw_dir, exist_ok=True)
-    file_id = uuid.uuid4().hex[:8]
-    output_filename = os.path.join(raw_dir, f"agent_{file_id}.json")
+    os.makedirs("data/swarm_raw", exist_ok=True)
+    agent_id = uuid.uuid4().hex[:8]
+    filename = f"data/swarm_raw/agent_{agent_id}.json"
 
-    with open(output_filename, "w", encoding="utf-8") as f:
+    with open(filename, "w", encoding="utf-8") as f:
         json.dump(record, f, ensure_ascii=False, indent=2)
 
-    print(f"Saved dataset file to: {output_filename}")
-    print(f"Assistant content length: {len(assistant_content)} characters")
+    print(f"Dataset successfully written to {filename}")
 
-    # Run validate_iec.py
-    cmd = [sys.executable, "validate_iec.py", output_filename]
+    # Validate with validate_iec.py
+    cmd = [sys.executable, "validate_iec.py", filename]
     res = subprocess.run(cmd, capture_output=True, text=True)
-    print("validate_iec.py output:")
+    print("Validation Output:")
     print(res.stdout)
     if res.stderr:
-        print("validate_iec.py stderr:")
+        print("Validation Error Output:")
         print(res.stderr)
 
-    if res.returncode != 0:
-        print(f"Validation FAILED with exit code {res.returncode}")
-        sys.exit(res.returncode)
+    if res.returncode == 0:
+        print(f"SUCCESS: {filename} PASSED ALL VALIDATION CHECKS WITH ZERO ERRORS!")
+        return filename, char_count
     else:
-        print("Validation SUCCESSFUL!")
+        print(f"FAILED: Validator returned code {res.returncode}")
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

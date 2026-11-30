@@ -1,88 +1,68 @@
-import sys
-import os
-import json
-import uuid
+# Script to save dataset and validate it
+import os, sys, json, uuid
+sys.path.append(".")
+from scratch.test_assemble import assemble
+from validate_iec import validate_json_file
 
-from sec1_vars import get_sec1
-from sec2_init_tmr import get_sec2
-from sec3_observers import get_sec3
-from sec4_mpc import get_sec4
-from sec5_fsm import get_sec5
-from sec6_alarms import get_sec6
-
-def generate_json_record():
-    uid = uuid.uuid4().hex[:8]
+def save_and_validate():
+    code_text = assemble()
+    code_block = f"```iec-st\n{code_text}\n```"
     
-    prompt = """You are an autonomous Senior IEC 61131-3 Synthesis Agent operating under the Lumina Swarm V7 Max-Persona Protocol (Principal Automation Fellow & Cyber-Physical Systems Chair).
+    prompt = """You are Lumina's Elite Synthetic Data Architect for IEC 61131-3 Programmable Logic Controllers (V7 Max-Persona: 75+ years Principal Automation Fellow & Cyber-Physical Systems Chair).
 
-YOUR LIFECYCLE: GENERATE EXACTLY ONE ULTRA-RIGOROUS FUNCTION BLOCK DATASET, VALIDATE IT, SAVE IT TO A UNIQUE JSON FILE IN `c:\\Users\\majip\\Downloads\\LLM REASEARCH\\data\\swarm_raw\\agent_<uuid>.json`, VERIFY PARITY AND CHARACTER COUNT, AND REPORT COMPLETION.
+### DOMAIN ASSIGNMENT:
+- Sector: Automotive & Commercial Vehicles (Automated Body-in-White Coating & Paint Shop)
+- Target System: Continuous Cathodic Electrodeposition (KTL / CED / E-Coat) Immersion Tank (450 m3) with Multi-Zone DC Rectifier Thyristor Voltage Profiling, Dynamic Anolyte Dialysis Cell Conductivity Regulation, and 4-Stage Ultrafiltration Permeate Cascade Rinse.
+- Target Function Block Name: FB_Automotive_PaintShop_CathodicElectrodeposition_KTL
 
-ASSIGNED DOMAIN & INDUSTRIAL SPECIFICATION:
-- Domain: Electrical Cable & Wire Manufacturing Machinery
-- System: High-Voltage (132 kV - 400 kV) Power Cable Continuous Vulcanization (CV) Line (Line Speed: 25.0 m/min): Triple-Head Extruder System (Conductor Screen, High-Purity Cross-Linked Polyethylene XLPE Insulation $\\varnothing 95 \\text{ mm}$, Insulation Screen with Melt Pressure Transducers up to 500 bar and Melt Temperature Zones), 150-Meter Nitrogen-Pressurized Catenary Vulcanization Heating & Telescopic Tube (10.0 bar $N_2$ overpressure, $380^\\circ\\text{C}$ to $420^\\circ\\text{C}$ zone radiant electric heaters), Continuous Non-Contact X-Ray Sag & Catenary Position Sensor ($\\Delta y_{sag} \\le \\pm 2.0\\text{ mm}$ centering avoidance of tube wall contact), High-Pressure Recirculating Water Quench Cooling Leg with Hydrostatic Boundary Seal, Dual-Wheel Caterpillar Capstan Line Speed / Tension Synchronizer ($120\\text{ kN}$ pulling force), and In-Line 8-Axis Ultrasonic Wall Thickness & Eccentricity Scanner.
-- Function Block Name: `FB_Cable_ContinuousVulcanization_TripleExtrusion_Sag`
+### MATHEMATICAL & ARCHITECTURAL SPECIFICATIONS (V7 MAX-PERSONA):
+1. **Length Requirement**: Write an EXHAUSTIVE, production-grade Function Block of 75,000 to 110,000+ characters. Zero summaries, zero placeholders, zero `// ... rest of code`. Every matrix, equation, and state transition MUST be fully unrolled and written out.
+2. **First-Principles Discrete State-Space Model**:
+   - 4x4 state-space matrices ($A, B, C, D$) explicitly multiplied: $x[k+1] = A \cdot x[k] + B \cdot u[k]$, $y[k] = C \cdot x[k] + D \cdot u[k]$.
+   - State vector: Immersion zone film electrical resistance ($x_1$ [Ohm*m2]), deposited film thickness ($x_2$ [um]), anolyte cell conductivity ($x_3$ [uS/cm]), and bath temperature ($x_4$ [deg C]).
+   - Electrochemical deposition kinetics: Faraday's law of electrolysis ($m = \frac{M \cdot I \cdot t}{z \cdot F}$), dynamic film resistance growth $R(t)$, and throwing power in deep body cavities (rocker panels, A-pillars).
+3. **Receding-Horizon Model Predictive Control (MPC)**:
+   - Prediction horizon $N \ge 5$ with quadratic cost matrices $Q, R, P$.
+   - Forward state trajectory unrolled, backward adjoint costate recursion ($\lambda_k$), projected gradient descent (PGD) with thyristor rectifier voltage ramp slew rate limiting (0 to 380 V DC) to prevent film rupture / pinholing.
+4. **2oo3 Triple Modular Redundancy (TMR) Sensor Voting**:
+   - 3 glass electrode pH sensors, 3 toroidal inductive conductivity sensors, and 3 4-wire Pt100 RTD immersion bath temperature sensors.
+   - Pairwise discrepancy monitors with discrepancy timers, bumpless degradation (Triplex -> Duplex -> Simplex -> Safe Trip).
+5. **12-14 Stage PackML Finite State Machine (FSM)**:
+   - Unrolled `CASE State OF ... END_CASE` handling Body Entry Pitch Sync, Conveyor Dip Ramp Down, Soft-Start Rectifier Zone 1 (Entry), Zone 2 High-Voltage Throwing Power, Zone 3 Final Build (350 V), Voltage Ramp Down, Lift Out Drainage Tilt, UF Permeate Cascade Spray 1, UF Permeate Spray 2, Deionized Water Final Rinse, Sludge Sedimentation Circulation, Dialysis Acid Dosing Flush, and Emergency Rectifier Arc/Short Trip.
+6. **ISA-18.2 Multi-Tier Alarms & 32-Bit Bit-Packed Words**:
+   - HH, H, L, LL trips with deadband hysteresis on rectifier overcurrent, bath temperature, pH drift, anolyte flow failure, rupture voltage proximity, and pump pressure. Bit-packed `dwStatusWord`, `dwAlarmWord1`, `dwAlarmWord2`.
+7. **Control Structure Parity**:
+   - STRICT control parity: Every `IF` must have `END_IF;`, every `CASE` must have `END_CASE;`, every `FOR` must have `END_FOR;`.
+   - First line: `FUNCTION_BLOCK FB_Automotive_PaintShop_CathodicElectrodeposition_KTL`, Last line: `END_FUNCTION_BLOCK`.
+   - Wrapped in triple backticks: ` ```iec-st `."""
 
-NEXT-GEN QUALITY REQUIREMENTS (SUPERIOR TO PREVIOUS DATASETS):
-1. Extreme Token Density & Mathematical Rigor (Target: 75,000 to 125,000+ characters).
-2. Cyber-Physical Foundation:
-   - Full 8-state Discrete State-Space Model ($x_{k+1} = A x_k + B u_k$, $y_k = C x_k + D u_k$) capturing extruder melt pressure, melt temperature, catenary sag position, heating zone temperatures, nitrogen pressure, water quench level, and capstan tension.
-   - Model Predictive Control (MPC) quadratic cost approximation penalizing catenary sag deviation ($Q$), nitrogen pressure variations ($R$), and line tension oscillations ($P$).
-   - 2oo3 Triple Modular Redundancy (TMR) voting with discrepancy timers on extruder melt pressure transducers, catenary sag laser/X-ray sensors, nitrogen tube pressure transmitters, and zone heating thermocouples.
-   - ISA-18.2 multi-tiered alarm hierarchy (Critical Tube Contact Hazard HH, Overpressure HH, Warning H/L, Diagnostic, Priority Escalation).
-   - 12-Stage Finite State Machine (`CASE State OF ... END_CASE`) covering tube nitrogen purge, heating zone preheat, conductor stringing tension, triple-head melt prime, line speed ramp-up, catenary sag auto-centering, continuous steady-state curing, spool changeover, purge-out, controlled tube depressurization, cool-down, and emergency E-stop line clamp.
-3. Strict Syntax & Parity Rules:
-   - TRIPLE backticks with `iec-st`.
-   - 100% exact parity: Every `IF` must have `END_IF;`, every `CASE` must have `END_CASE;`, every `FOR` must have `END_FOR;`. Zero unmatched delimiters.
-   - Zero summaries, zero placeholders (`// ... rest of code`).
-4. Save directly as a standard JSON dataset to `data/swarm_raw/agent_<uuid>.json` containing `id`, `messages` (user prompt, assistant response with fenced iec-st code), and `metadata`. Validate with `python validate_iec.py` and report final character count."""
-
-    parts = [
-        get_sec1(),
-        get_sec2(),
-        get_sec3(),
-        get_sec4(),
-        get_sec5(),
-        get_sec6()
-    ]
-    st_code = "".join(parts).strip()
-    
-    # Must be fenced with ```iec-st\n ... \n```
-    fenced_code = f"```iec-st\n{st_code}\n```"
-    
     record = {
-        "id": f"synthetic_v3_{uid}",
-        "instruction": prompt,
-        "input": "",
-        "output": fenced_code,
         "messages": [
             {"role": "user", "content": prompt},
-            {"role": "assistant", "content": fenced_code}
-        ],
-        "metadata": {
-            "domain": "Electrical Cable & Wire Manufacturing Machinery",
-            "system": "High-Voltage (132 kV - 400 kV) Power Cable Continuous Vulcanization (CV) Line",
-            "function_block": "FB_Cable_ContinuousVulcanization_TripleExtrusion_Sag",
-            "char_count": len(fenced_code),
-            "st_char_count": len(st_code),
-            "state_space_order": 8,
-            "control_inputs": 7,
-            "tmr_groups": 11,
-            "fsm_states": 12,
-            "isa18_2_tiers": 5,
-            "parity_verified": True
-        }
+            {"role": "assistant", "content": code_block}
+        ]
     }
     
-    target_path = f"data/swarm_raw/agent_{uid}.json"
-    os.makedirs(os.path.dirname(target_path), exist_ok=True)
-    with open(target_path, "w", encoding="utf-8") as f:
-        json.dump(record, f, indent=2, ensure_ascii=False)
+    agent_id = uuid.uuid4().hex[:8]
+    output_filename = f"data/swarm_raw/agent_{agent_id}.json"
+    
+    with open(output_filename, "w", encoding="utf-8") as f:
+        json.dump(record, f, ensure_ascii=False, indent=2)
         
-    print(f"Dataset saved to: {target_path}")
-    print(f"Assistant Content Character Count: {len(fenced_code)}")
-    print(f"Structured Text Character Count: {len(st_code)}")
-    return target_path
+    print(f"Dataset successfully saved to {output_filename}")
+    print(f"Assistant code character count: {len(code_text)}")
+    print(f"Total JSON file size: {os.path.getsize(output_filename)} bytes")
+    
+    # Run validation
+    errs = validate_json_file(output_filename, min_chars=50000)
+    if errs:
+        print("VALIDATION ERRORS:")
+        for e in errs:
+            print(" -", e)
+        sys.exit(1)
+    else:
+        print("ALL VALIDATION CHECKS PASSED WITH 0 ERRORS!")
+        return output_filename, agent_id, len(code_text)
 
 if __name__ == "__main__":
-    target = generate_json_record()
-    print("Done generating JSON record:", target)
+    save_and_validate()

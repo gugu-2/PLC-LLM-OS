@@ -1,0 +1,153 @@
+# scratch/forge_p8_telemetry.py
+# -*- coding: utf-8 -*-
+"""
+Phase 8: 32-Bit Bit-Packed Industrial Telemetry, Status Registers & Real-Time Statistical Process Control (SPC)
+System: FB_Metallurgy_ForgingPress_5000Ton_HydraulicTiltBalance
+Includes:
+- Status Words dwStatusWord1..4 bit mapping
+- Statistical Process Control (SPC) Real-Time Rolling 32-Sample Calculation:
+  - Forged Billet Final Thickness Mean, StdDev, Cp, Cpk
+  - 4-Corner Dynamic Ram Parallelism Leveling Mean, StdDev, Cpk
+- Final Closing Declaration: END_FUNCTION_BLOCK
+"""
+
+def generate_phase7_telemetry():
+    lines = []
+    def a(s=""):
+        lines.append(s)
+
+    a("(* ==================================================================================================================== *)")
+    a("(* PHASE 7: 32-BIT BIT-PACKED INDUSTRIAL TELEMETRY, DIAGNOSTICS & STATISTICAL PROCESS CONTROL (SPC)                     *)")
+    a("(* ==================================================================================================================== *)")
+    a("(* Packs system telemetry into IEEE/IEC standard 32-bit DWORD registers for SCADA/MES historians,                       *)")
+    a("(* and evaluates online process capability metrics (Cp, Cpk) across forged billet thickness and ram leveling parallelism.*)")
+    a("(* ==================================================================================================================== *)")
+    a("")
+
+    # 1. Status Word 1: Press Operating Modes & Permissives
+    a("(* --- 7.1 STATUS WORD 1: SYSTEM MODES & PERMISSIVES (dwStatusWord1) --- *)")
+    a("dwStatusWord1 := 16#00000000;")
+    a("IF bPress_Master_Enable THEN dwStatusWord1 := dwStatusWord1 OR 16#00000001; END_IF; (* Bit 0: Master Enable *)")
+    a("IF bPress_Auto_Cycle_Start THEN dwStatusWord1 := dwStatusWord1 OR 16#00000002; END_IF; (* Bit 1: Auto Cycle Active *)")
+    a("IF bPress_Cycle_Pause THEN dwStatusWord1 := dwStatusWord1 OR 16#00000004; END_IF; (* Bit 2: Press Paused *)")
+    a("IF bCold_Start_Done THEN dwStatusWord1 := dwStatusWord1 OR 16#00000008; END_IF; (* Bit 3: Cold Start Homed *)")
+    a("IF rVoted_Accum_Bank_Press_bar >= rTrip_Accum_L_bar THEN dwStatusWord1 := dwStatusWord1 OR 16#00000010; END_IF; (* Bit 4: Accumulator Charged *)")
+    a("IF bManip_In_Position_Strobe THEN dwStatusWord1 := dwStatusWord1 OR 16#00000020; END_IF; (* Bit 5: Manipulator In Position *)")
+    a("IF bManip_Rotation_Complete_Strobe THEN dwStatusWord1 := dwStatusWord1 OR 16#00000040; END_IF; (* Bit 6: Rotation Complete *)")
+    a("IF nOperational_Mode_Cmd = 1 THEN dwStatusWord1 := dwStatusWord1 OR 16#00000100; END_IF; (* Bit 8: Cogging Mode *)")
+    a("IF nOperational_Mode_Cmd = 2 THEN dwStatusWord1 := dwStatusWord1 OR 16#00000200; END_IF; (* Bit 9: Planishing Mode *)")
+    a("IF nOperational_Mode_Cmd = 3 THEN dwStatusWord1 := dwStatusWord1 OR 16#00000400; END_IF; (* Bit 10: Upsetting Mode *)")
+    a("IF nOperational_Mode_Cmd = 4 THEN dwStatusWord1 := dwStatusWord1 OR 16#00000800; END_IF; (* Bit 11: Tool Calibration *)")
+    a("")
+
+    # 2. Status Word 2: Hydraulic Valves & Actuation States
+    a("(* --- 7.2 STATUS WORD 2: HYDRAULIC VALVES & ACTUATION STATES (dwStatusWord2) --- *)")
+    a("dwStatusWord2 := 16#00000000;")
+    a("IF rValve_Main_HighFlow_Logic_Pct > 5.0 THEN dwStatusWord2 := dwStatusWord2 OR 16#00000001; END_IF; (* Bit 0: Main Logic Valve Open *)")
+    a("IF rValve_PreFill_PreOpening_Pct > 5.0 THEN dwStatusWord2 := dwStatusWord2 OR 16#00000002; END_IF; (* Bit 1: Pre-Fill Valve Open *)")
+    a("IF (rValve_PullBack_Servo_L_Pct > 5.0) OR (rValve_PullBack_Servo_R_Pct > 5.0) THEN dwStatusWord2 := dwStatusWord2 OR 16#00000004; END_IF; (* Bit 2: Pull-Back Lift Active *)")
+    a("IF rValve_Decompress_Stage1_Pct > 5.0 THEN dwStatusWord2 := dwStatusWord2 OR 16#00000008; END_IF; (* Bit 3: Decompress Stage 1 Active *)")
+    a("IF rValve_Decompress_Stage2_Pct > 5.0 THEN dwStatusWord2 := dwStatusWord2 OR 16#00000010; END_IF; (* Bit 4: Decompress Stage 2 Active *)")
+    a("IF rValve_Decompress_Stage3_Pct > 5.0 THEN dwStatusWord2 := dwStatusWord2 OR 16#00000020; END_IF; (* Bit 5: Decompress Stage 3 Active *)")
+    a("IF rValve_Decompress_Stage4_Dump_Pct > 5.0 THEN dwStatusWord2 := dwStatusWord2 OR 16#00000040; END_IF; (* Bit 6: Decompress Stage 4 Active *)")
+    a("IF bDecompression_Complete THEN dwStatusWord2 := dwStatusWord2 OR 16#00000080; END_IF; (* Bit 7: Decompression Complete *)")
+    a("IF bIngot_Contact_Detected THEN dwStatusWord2 := dwStatusWord2 OR 16#00000100; END_IF; (* Bit 8: Ingot Contact Touched *)")
+    a("")
+
+    # 3. Status Word 3: PackML Sub-States & Pacing
+    a("(* --- 7.3 STATUS WORD 3: PACKML STATES & DESCALING (dwStatusWord3) --- *)")
+    a("dwStatusWord3 := 16#00000000;")
+    a("IF bManip_Permit_Advance_Stroke THEN dwStatusWord3 := dwStatusWord3 OR 16#00000001; END_IF; (* Bit 0: Manipulator Feed Permitted *)")
+    a("IF bManip_Permit_Rotate_Step THEN dwStatusWord3 := dwStatusWord3 OR 16#00000002; END_IF; (* Bit 1: Manipulator Turn Permitted *)")
+    a("IF bDie_Air_Blast_Descaler_Cmd THEN dwStatusWord3 := dwStatusWord3 OR 16#00000004; END_IF; (* Bit 2: Descaling Air Jet Active *)")
+    a("IF bDie_Water_Mist_Descaler_Cmd THEN dwStatusWord3 := dwStatusWord3 OR 16#00000008; END_IF; (* Bit 3: Descaling Water Jet Active *)")
+    a("IF bDie_Graphite_Lubrication_Pulse THEN dwStatusWord3 := dwStatusWord3 OR 16#00000010; END_IF; (* Bit 4: Die Lubricant Pulse *)")
+    a("IF nFSM_State = 130 THEN dwStatusWord3 := dwStatusWord3 OR 16#00000020; END_IF; (* Bit 5: Active Cogging Press Stroke *)")
+    a("IF nFSM_State = 140 THEN dwStatusWord3 := dwStatusWord3 OR 16#00000040; END_IF; (* Bit 6: Die Dwell Sizing *)")
+    a("IF nFSM_State = 170 THEN dwStatusWord3 := dwStatusWord3 OR 16#00000080; END_IF; (* Bit 7: Fast Ram Return Lift *)")
+    a("")
+
+    # 4. Status Word 4: Safety & Wedge Locks
+    a("(* --- 7.4 STATUS WORD 4: SAFETY INTERLOCK STATUS (dwStatusWord4) --- *)")
+    a("dwStatusWord4 := 16#00000000;")
+    a("IF bSafety_E_Stop_Master_Circuit_OK THEN dwStatusWord4 := dwStatusWord4 OR 16#00000001; END_IF; (* Bit 0: E-Stop Circuit OK *)")
+    a("IF bSafety_Light_Curtain_Clear THEN dwStatusWord4 := dwStatusWord4 OR 16#00000002; END_IF; (* Bit 1: Light Curtain Clear *)")
+    a("IF bSafety_Pit_Radar_Zone_Clear THEN dwStatusWord4 := dwStatusWord4 OR 16#00000004; END_IF; (* Bit 2: Pit Radar Clear *)")
+    a("IF bSafety_Operator_Shield_Locked THEN dwStatusWord4 := dwStatusWord4 OR 16#00000008; END_IF; (* Bit 3: Shield Door Locked *)")
+    a("IF NOT bSIF_WedgeLocks_Emergency_Engaged THEN dwStatusWord4 := dwStatusWord4 OR 16#00000010; END_IF; (* Bit 4: Wedges Disengaged *)")
+    a("IF NOT bSIF_Safety_Dump_Valves_Failsafe_Open THEN dwStatusWord4 := dwStatusWord4 OR 16#00000020; END_IF; (* Bit 5: Dump Valves Energized *)")
+    a("IF NOT bSIF_Safety_Trip_Latched THEN dwStatusWord4 := dwStatusWord4 OR 16#00000040; END_IF; (* Bit 6: SIF Trip Clear *)")
+    a("")
+
+    # 5. Real-Time SPC Rolling Calculations
+    a("(* --- 7.5 REAL-TIME STATISTICAL PROCESS CONTROL (SPC) METRICS --- *)")
+    a("(* Sample Trigger: When ram finishes pressing dwell (transition 140 -> 150) *)")
+    a("IF (nFSM_PreviousState = 140) AND (nFSM_State = 150) AND bPackML_State_Transition_Strobe THEN")
+    a("    (* 1. Evict Old Sample from FIFO Buffers *)")
+    a("    rTemp1 := aThickness_Sample_Buffer[nSPC_Sample_Pointer]; (* Old Thickness Sample *)")
+    a("    rTemp2 := aTilt_Sample_Buffer[nSPC_Sample_Pointer];      (* Old Tilt Sample *)")
+    a("    rSPC_Thickness_Sum := rSPC_Thickness_Sum - rTemp1;")
+    a("    rSPC_Thickness_SumSq := rSPC_Thickness_SumSq - (rTemp1 * rTemp1);")
+    a("    rSPC_Tilt_Sum := rSPC_Tilt_Sum - rTemp2;")
+    a("    rSPC_Tilt_SumSq := rSPC_Tilt_SumSq - (rTemp2 * rTemp2);")
+    a("    ")
+    a("    (* 2. Insert New Sample into FIFO Buffers *)")
+    a("    rTemp3 := aX_Current[1]; (* Instantaneous Forged Height Z_ram [mm] *)")
+    a("    rTemp4 := rMeasured_Ram_Tilt_Magnitude_mm; (* Instantaneous Ram Tilt [mm] *)")
+    a("    aThickness_Sample_Buffer[nSPC_Sample_Pointer] := rTemp3;")
+    a("    aTilt_Sample_Buffer[nSPC_Sample_Pointer] := rTemp4;")
+    a("    rSPC_Thickness_Sum := rSPC_Thickness_Sum + rTemp3;")
+    a("    rSPC_Thickness_SumSq := rSPC_Thickness_SumSq + (rTemp3 * rTemp3);")
+    a("    rSPC_Tilt_Sum := rSPC_Tilt_Sum + rTemp4;")
+    a("    rSPC_Tilt_SumSq := rSPC_Tilt_SumSq + (rTemp4 * rTemp4);")
+    a("    ")
+    a("    (* 3. Advance FIFO Circular Index Pointer *)")
+    a("    nSPC_Sample_Pointer := nSPC_Sample_Pointer + 1;")
+    a("    IF nSPC_Sample_Pointer > 32 THEN")
+    a("        nSPC_Sample_Pointer := 1;")
+    a("    END_IF;")
+    a("    ")
+    a("    (* 4. Compute Sample Means: mu = Sum / N *)")
+    a("    rSPC_Forged_Thickness_Mean_mm := rSPC_Thickness_Sum / 32.0;")
+    a("    rTemp5 := rSPC_Tilt_Sum / 32.0; (* Tilt Mean *)")
+    a("    ")
+    a("    (* 5. Compute Sample Variances: s^2 = (SumSq - (Sum^2 / N)) / (N - 1) *)")
+    a("    rTemp6 := (rSPC_Thickness_SumSq - ((rSPC_Thickness_Sum * rSPC_Thickness_Sum) / 32.0)) / 31.0;")
+    a("    IF rTemp6 > 0.00001 THEN")
+    a("        rSPC_Forged_Thickness_StdDev_mm := SQRT(rTemp6);")
+    a("    ELSE")
+    a("        rSPC_Forged_Thickness_StdDev_mm := 0.05;")
+    a("    END_IF;")
+    a("    ")
+    a("    rTemp7 := (rSPC_Tilt_SumSq - ((rSPC_Tilt_Sum * rSPC_Tilt_Sum) / 32.0)) / 31.0;")
+    a("    IF rTemp7 > 0.00001 THEN")
+    a("        rTemp8 := SQRT(rTemp7); (* Tilt StdDev *)")
+    a("    ELSE")
+    a("        rTemp8 := 0.02;")
+    a("    END_IF;")
+    a("    ")
+    a("    (* 6. Process Capability Cpk for Forged Thickness *)")
+    a("    (* USL = Target + 1.50 mm,  LSL = Target - 1.50 mm *)")
+    a("    rTemp1 := ((rTarget_Forged_Thickness_mm + 1.50) - rSPC_Forged_Thickness_Mean_mm) / (3.0 * rSPC_Forged_Thickness_StdDev_mm); (* Cpu *)")
+    a("    rTemp2 := (rSPC_Forged_Thickness_Mean_mm - (rTarget_Forged_Thickness_mm - 1.50)) / (3.0 * rSPC_Forged_Thickness_StdDev_mm); (* Cpl *)")
+    a("    IF rTemp1 < rTemp2 THEN")
+    a("        rSPC_Forged_Thickness_Cpk := rTemp1;")
+    a("    ELSE")
+    a("        rSPC_Forged_Thickness_Cpk := rTemp2;")
+    a("    END_IF;")
+    a("    IF rSPC_Forged_Thickness_Cpk < 0.0 THEN rSPC_Forged_Thickness_Cpk := 0.0; END_IF;")
+    a("    ")
+    a("    (* 7. Process Capability Cpk for Ram Parallelism Leveling *)")
+    a("    (* USL = 0.20 mm, Target = 0.00 mm *)")
+    a("    rSPC_Ram_Parallelism_Cpk := (0.20 - rTemp5) / (3.0 * rTemp8);")
+    a("    IF rSPC_Ram_Parallelism_Cpk < 0.0 THEN rSPC_Ram_Parallelism_Cpk := 0.0; END_IF;")
+    a("END_IF;")
+    a("")
+    a("END_FUNCTION_BLOCK")
+    a("")
+
+    return "\n".join(lines)
+
+if __name__ == "__main__":
+    s = generate_phase7_telemetry()
+    print(f"Phase 7 Telemetry generated: {len(s):,} chars, {len(s.splitlines())} lines")

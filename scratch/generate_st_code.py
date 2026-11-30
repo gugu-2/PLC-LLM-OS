@@ -1,1137 +1,1723 @@
 # scratch/generate_st_code.py
 import sys
+import os
+import json
+import uuid
 
-def get_st_code():
-    lines = []
-    def w(s=""):
-        lines.append(s)
+def generate_code():
+    parts = []
 
-    w("FUNCTION_BLOCK FB_Marine_ContainerVessel_DualFuelLNG_MEGI_BOG")
-    w("(*")
-    w(" ====================================================================================================")
-    w("  VESSEL CLASS:      24,000 TEU Ultra Large Container Vessel (ULCV)")
-    w("  PROPULSION ENGINE: WinGD 12X92-DF / MAN B&W 11G95ME-C9.5-GI Dual-Fuel Two-Stroke Low-Speed Crosshead")
-    w("  MAX CONTINUOUS:    75,000 kW (75 MW MCR) @ 80.0 RPM, Direct Coupled Keyless Fixed Pitch Propeller")
-    w("  FUEL GAS SYSTEM:   Fuel Gas Supply System (FGSS) 300-Bar Hydraulic Common-Rail Gas Booster & PCHE Vaporizer")
-    w("  CRYOGENIC BOG:     Subcooler Re-liquefaction Unit & Multi-Stage Cryogenic BOG Compressor Cascade")
-    w("  SAFETY ARCHITECTURE: IEC 61508 / IEC 61511 SIL 3 Architecture with 2oo3 Triple Modular Redundancy (TMR)")
-    w("                       Double-Wall Annular Space Hydrocarbon IR Monitoring, Kistler Dynamic In-Cylinder")
-    w("                       Piezoresistive Knock Transducers, and Crankcase Optical Oil Mist Detection")
-    w("  MATHEMATICAL CORE: 6x6 Discrete State-Space Dynamic Engine Dynamics Formulation (10 ms scan cycle),")
-    w("                       Receding-Horizon Model Predictive Control (MPC) with Projected Quadratic Program,")
-    w("                       Dynamic Wave Force Torque Feed-Forward Compensation, and Bumpless Gas-to-Diesel")
-    w("                       Fallback within One Engine Revolution (<750 ms)")
-    w(" ====================================================================================================")
-    w("*)")
-    w("VAR_INPUT")
-    w("    (* --- Supervisory Permissives & Controls --- *)")
-    w("    bEnableMasterControl                    : BOOL;       (* Master automation system enable supervisory permissive *)")
-    w("    bEmergencyStopTrip                     : BOOL;       (* Hardwired SIL-3 emergency stop loop - Active Low normal TRUE *)")
-    w("    bGasModePermissive                      : BOOL;       (* Bridge / Chief Engineer gas mode operational permissive *)")
-    w("    bEngineStartPermissive                  : BOOL;       (* Engine safety system ready for start command *)")
-    w("    rEngineSpeedSetpoint_RPM                : REAL;       (* Propulsion telegraph speed demand setpoint [RPM] (0.0 to 84.0) *)")
-    w("    rPropellerPitchCommand_Pct              : REAL;       (* Bridge pitch command for controllable pitch propeller [%] (0.0 to 100.0) *)")
-    w("    rLNGTargetSubstitution_Pct              : REAL;       (* Operator target LNG energy substitution ratio [%] (0.0 to 98.0) *)")
-    w("")
-    w("    (* --- Measured Hydrodynamics & Shaft Dynamics --- *)")
-    w("    rMeasuredShaftRPM                       : REAL;       (* High-precision inductive pulse wheel measured shaft speed [RPM] *)")
-    w("    rSeaStateTorqueDisturbance_kNm          : REAL;       (* Wave encounter load torque fluctuation observer feed [kNm] *)")
-    w("    rPropellerShaftThrust_kN                : REAL;       (* Main thrust bearing load cell measured axial thrust [kN] *)")
-    w("")
-    w("    (* --- 2oo3 Gas Rail Pressure Transmitters (300-Bar Hydraulic Common Rail) --- *)")
-    w("    rGasRailPressure_SensA_bar              : REAL;       (* FGSS 300-bar hydraulic gas booster rail pressure sensor channel A [bar] *)")
-    w("    rGasRailPressure_SensB_bar              : REAL;       (* FGSS 300-bar hydraulic gas booster rail pressure sensor channel B [bar] *)")
-    w("    rGasRailPressure_SensC_bar              : REAL;       (* FGSS 300-bar hydraulic gas booster rail pressure sensor channel C [bar] *)")
-    w("")
-    w("    (* --- 2oo3 Double-Wall Pipe Annular Hydrocarbon IR Sensors --- *)")
-    w("    rAnnularSpaceLEL_SensA_Pct              : REAL;       (* Double-wall outer pipe annular extraction duct IR LEL sensor A [% LEL] *)")
-    w("    rAnnularSpaceLEL_SensB_Pct              : REAL;       (* Double-wall outer pipe annular extraction duct IR LEL sensor B [% LEL] *)")
-    w("    rAnnularSpaceLEL_SensC_Pct              : REAL;       (* Double-wall outer pipe annular extraction duct IR LEL sensor C [% LEL] *)")
-    w("")
-    w("    (* --- 2oo3 Main Engine Bearing Lubricating Oil Pressure --- *)")
-    w("    rMainBearingOilPress_SensA_bar          : REAL;       (* Main crosshead & crankpin lube oil manifold pressure sensor A [bar] *)")
-    w("    rMainBearingOilPress_SensB_bar          : REAL;       (* Main crosshead & crankpin lube oil manifold pressure sensor B [bar] *)")
-    w("    rMainBearingOilPress_SensC_bar          : REAL;       (* Main crosshead & crankpin lube oil manifold pressure sensor C [bar] *)")
-    w("")
-    w("    (* --- Thermodynamic & Combustion Scavenge Air --- *)")
-    w("    rScavengeAirPressure_bar                : REAL;       (* Scavenge air receiver manifold absolute pressure [bar] (2.0 to 4.8) *)")
-    w("    rScavengeAirTemp_degC                   : REAL;       (* Scavenge air receiver air cooler outlet charge temperature [deg C] *)")
-    w("    rTurbochargerSpeed_RPM                  : REAL;       (* Turbocharger rotor assembly measured rotational speed [RPM] (0 to 18,500) *)")
-    w("    rTurboVibrationRMS_mms                  : REAL;       (* Turbocharger compressor casing radial vibration RMS velocity [mm/s] *)")
-    w("    rExhaustGasTurbineInletTemp_degC        : REAL;       (* Turbine inlet exhaust manifold average temperature [deg C] *)")
-    w("")
-    w("    (* --- Safety & Mechanical Health --- *)")
-    w("    rCrankcaseOilMistDensity_mgm3           : REAL;       (* Crankcase optical nephelometric oil mist obscuration [mg/m3] (0.0 to 2.5) *)")
-    w("    rScavengeBoxTemp_degC                   : REAL;       (* Scavenge air receiver under-piston fire detection thermocouple [deg C] *)")
-    w("")
-    w("    (* --- Cryogenic BOG & Fuel Gas Supply System (FGSS) --- *)")
-    w("    rCryoBOGSuctionPress_bar                : REAL;       (* Type B cargo tank boil-off gas suction pressure [bar(a)] (1.02 to 1.30) *)")
-    w("    rCryoBOGSuctionTemp_degC                : REAL;       (* Cargo tank vapor dome boil-off gas temperature [deg C] (-160.0 to -110.0) *)")
-    w("    rCryoBOGSubcoolerOutletTemp_degC        : REAL;       (* Re-liquefaction subcooler plate-fin heat exchanger outlet [deg C] *)")
-    w("    rHighPressureLNGVaporizerTemp_degC      : REAL;       (* PCHE high pressure LNG vaporizer glycol-water outlet temp [deg C] *)")
-    w("    rN2SupplyPressure_bar                   : REAL;       (* Inert nitrogen purge bottle bank manifold supply pressure [bar] (5.0 to 15.0) *)")
-    w("")
-    w("    (* --- In-Cylinder Combustion Sensor Arrays (1..12 Cylinders) --- *)")
-    w("    arrCylinderPmax_SensA_bar               : ARRAY[1..12] OF REAL; (* Kistler piezoresistive peak combustion pressure sensor A [bar] *)")
-    w("    arrCylinderPmax_SensB_bar               : ARRAY[1..12] OF REAL; (* Kistler piezoresistive peak combustion pressure sensor B [bar] *)")
-    w("    arrCylinderPmax_SensC_bar               : ARRAY[1..12] OF REAL; (* Kistler piezoresistive peak combustion pressure sensor C [bar] *)")
-    w("    arrCylinderPcomp_bar                    : ARRAY[1..12] OF REAL; (* Compression pressure at TDC before fuel ignition per cylinder [bar] *)")
-    w("    arrCylinderExhTemp_degC                 : ARRAY[1..12] OF REAL; (* Exhaust valve gas outlet temperature per cylinder [deg C] *)")
-    w("")
-    w("    (* --- Auxiliary Status & Feedback --- *)")
-    w("    bVentilationFanRunStatus                : BOOL;       (* Annular space mechanical extraction fan run confirmation *)")
-    w("    bN2InertPurgeAvailable                  : BOOL;       (* Nitrogen generator skid and buffer vessel ready permissive *)")
-    w("    bCryoHighPressurePumpReady              : BOOL;       (* FGSS cryogenic high-pressure multi-plunger LNG pump ready *)")
-    w("    bMGOBoosterReady                        : BOOL;       (* Marine gas oil low-pressure booster and supply pump unit ready *)")
-    w("    bManualGasTripCommand                   : BOOL;       (* Manual emergency gas trip push-button from ECR console *)")
-    w("    bAlarmReset                             : BOOL;       (* Operator alarm acknowledgment and latch reset pushbutton *)")
-    w("END_VAR")
-    w("")
-    w("VAR_OUTPUT")
-    w("    (* --- Propulsion Performance Indicators --- *)")
-    w("    rEngineSpeedActual_RPM                  : REAL;       (* Filtered propulsion shaft speed feedback [RPM] *)")
-    w("    rEngineTotalPower_MW                    : REAL;       (* Instantaneous calculated brake mechanical power output [MW] (0 to 75.0) *)")
-    w("    rEngineBMEP_bar                         : REAL;       (* Brake mean effective pressure across 12 power cylinders [bar] *)")
-    w("    rSpecificFuelConsumption_gkWh           : REAL;       (* Calculated equivalent specific energy consumption [g/kWh] *)")
-    w("")
-    w("    (* --- Fuel Actuation Commands --- *)")
-    w("    rLNGSubstitutionRatio_Pct               : REAL;       (* Actual delivered LNG energy substitution fraction [%] (0.0 to 98.0) *)")
-    w("    rMGOPilotFuelIndex_Pct                  : REAL;       (* MGO micro-pilot injector command index [%] (0.0 to 5.0) *)")
-    w("    rMGOMainFuelIndex_Pct                   : REAL;       (* MGO primary diesel injector rack demand index [%] (0.0 to 100.0) *)")
-    w("    rGasInjectionRailPressureSetpoint_bar   : REAL;       (* FGSS 300-bar dynamic rail setpoint demand [bar] (250.0 to 315.0) *)")
-    w("    rGasBoosterHydraulicPumpDispl_Pct       : REAL;       (* Hydraulic booster swashplate displacement servo demand [%] (0 to 100) *)")
-    w("")
-    w("    (* --- Individual Cylinder Injector Timing & Pulse Widths (1..12) --- *)")
-    w("    arrCylinderGasInjPulseWidth_ms          : ARRAY[1..12] OF REAL; (* High-pressure gas injection valve opening pulse width [ms] *)")
-    w("    arrCylinderMGOInjPulseWidth_ms          : ARRAY[1..12] OF REAL; (* Marine gas oil pilot/main injection pulse width command [ms] *)")
-    w("    arrCylinderGasInjTiming_degCA           : ARRAY[1..12] OF REAL; (* Gas injection start angle relative to TDC [deg CA] *)")
-    w("    arrCylinderGasCutoffActive              : ARRAY[1..12] OF BOOL; (* Individual cylinder knock safety gas cutoff flags *)")
-    w("")
-    w("    (* --- Cryogenic BOG Re-liquefaction Actuation --- *)")
-    w("    rCryoBOGExpansionValveCV_Pct            : REAL;       (* Joule-Thomson expansion subcooler throttling valve CV demand [%] *)")
-    w("    rCryoCompressorSpeedDemand_RPM          : REAL;       (* Multi-stage cryogenic boil-off gas compressor VFD speed demand [RPM] *)")
-    w("    rBOGAntiSurgeValveCV_Pct                : REAL;       (* Cryogenic compressor anti-surge recirculating bypass valve CV [%] *)")
-    w("")
-    w("    (* --- Fuel Valve Train (FVT) Block-and-Bleed Solenoids --- *)")
-    w("    bGasMasterBlockValve1_CMD               : BOOL;       (* Gas Valve Train primary block valve solenoid command (XV-01) *)")
-    w("    bGasMasterBlockValve2_CMD               : BOOL;       (* Gas Valve Train secondary block valve solenoid command (XV-02) *)")
-    w("    bGasVentBleedValve_CMD                  : BOOL;       (* Gas Valve Train inter-block vent bleed valve command (XV-03) *)")
-    w("    bN2InertPurgeValve_CMD                  : BOOL;       (* Nitrogen inerting purge admission valve solenoid (XV-04) *)")
-    w("    bN2VentValve_CMD                        : BOOL;       (* Nitrogen header overboard mast vent discharge valve (XV-05) *)")
-    w("    bAnnularVentFanHighSpeed_CMD            : BOOL;       (* Double-wall annular duct extraction fan high-speed boost *)")
-    w("")
-    w("    (* --- System Safety, Diagnostics & Alarm Word Outputs --- *)")
-    w("    dwEngineSafetyStatusWord                : DWORD;      (* Engine system operational mode and hardware status bitfield *)")
-    w("    dwISA_AlarmWord_HighHigh                : DWORD;      (* ISA-18.2 Priority 1 Critical Trip Alarm bitfield (HH/LL) *)")
-    w("    dwISA_AlarmWord_High                    : DWORD;      (* ISA-18.2 Priority 2 Warning Alarm bitfield (High) *)")
-    w("    dwISA_AlarmWord_Low                     : DWORD;      (* ISA-18.2 Priority 3 Advisory Alarm bitfield (Low) *)")
-    w("    dwISA_AlarmWord_LowLow                  : DWORD;      (* ISA-18.2 Priority 1 Shutdown Trip Alarm bitfield (Low-Low) *)")
-    w("    dwTMR_DiscrepancyStatusWord             : DWORD;      (* 2oo3 Triple Modular Redundancy sensor discrepancy bitfield *)")
-    w("    iCurrentEngineFSMState                  : INT;        (* Master propulsion automation Finite State Machine state index *)")
-    w("    bGasModeActive                          : BOOL;       (* Dual-fuel LNG combustion mode actively confirmed *)")
-    w("    bDieselFallbackActive                   : BOOL;       (* Instantaneous fallback to 100% MGO diesel operation active *)")
-    w("    bEmergencyShutdownTripped               : BOOL;       (* Main engine emergency shutdown (ESD) master trip latched *)")
-    w("    bBumplessTransferInProgress             : BOOL;       (* Dynamic gas-to-diesel or diesel-to-gas fuel transition active *)")
-    w("    bCriticalSafetyInterlockOK              : BOOL;       (* All hardware and process safety permissives fully satisfied *)")
-    w("END_VAR")
-    w("")
-    w("VAR")
-    w("    (* ==================================================================================================== *)")
-    w("    (*  INTERNAL STATE-SPACE 6x6 DYNAMIC MATRICES (10 ms Discrete Simulation & Estimation)                *)")
-    w("    (*  State Vector x = [ΔNe, ΔNtc, ΔPscav, ΔPgas, ΔPmip, ΔTbog]^T                                         *)")
-    w("    (*  Control Vector u = [u_gas, u_mgo, u_pump, u_jt]^T                                                   *)")
-    w("    (* ==================================================================================================== *)")
-    w("    matA                                    : ARRAY[1..6, 1..6] OF REAL;  (* State transition matrix A (6x6) *)")
-    w("    matB                                    : ARRAY[1..6, 1..4] OF REAL;  (* Input control matrix B (6x4) *)")
-    w("    matC                                    : ARRAY[1..6, 1..6] OF REAL;  (* State observation matrix C (6x6) *)")
-    w("    matD                                    : ARRAY[1..6, 1..4] OF REAL;  (* Direct feedthrough matrix D (6x4) *)")
-    w("    vecX_State                              : ARRAY[1..6] OF REAL;        (* Current state estimate vector x_k *)")
-    w("    vecX_Next                               : ARRAY[1..6] OF REAL;        (* Propagated next state vector x_{k+1} *)")
-    w("    vecY_Output                             : ARRAY[1..6] OF REAL;        (* Measured/estimated output vector y_k *)")
-    w("    vecU_Control                            : ARRAY[1..4] OF REAL;        (* Optimal control input vector u_k *)")
-    w("    vecU_Previous                           : ARRAY[1..4] OF REAL;        (* Prior cycle control input vector u_{k-1} *)")
-    w("    vecDeltaU                               : ARRAY[1..4] OF REAL;        (* Slew rate vector Δu = u_k - u_{k-1} *)")
-    w("    vecReference                            : ARRAY[1..6] OF REAL;        (* Target reference state vector r_k *)")
-    w("    vecTrackingError                        : ARRAY[1..6] OF REAL;        (* State tracking error e_k = x_k - r_k *)")
-    w("    vecObserverGainL                        : ARRAY[1..6] OF REAL;        (* Luenberger/Kalman state observer gains *)")
-    w("")
-    w("    (* ==================================================================================================== *)")
-    w("    (*  MODEL PREDICTIVE CONTROL (MPC) RECEDING HORIZON WEIGHTING MATRICES & OPTIMIZER                      *)")
-    w("    (* ==================================================================================================== *)")
-    w("    matQ_StateWeights                       : ARRAY[1..6, 1..6] OF REAL;  (* State tracking error penalty matrix Q *)")
-    w("    matR_ControlWeights                     : ARRAY[1..4, 1..4] OF REAL;  (* Control effort penalty matrix R *)")
-    w("    matS_SlewWeights                        : ARRAY[1..4, 1..4] OF REAL;  (* Control rate of change penalty matrix S *)")
-    w("    matP_TerminalCost                       : ARRAY[1..6, 1..6] OF REAL;  (* Terminal state penalty matrix P *)")
-    w("    matH_Hessian                            : ARRAY[1..4, 1..4] OF REAL;  (* Hessian matrix H = B^T*Q*B + R + S *)")
-    w("    vecGrad_Gradient                        : ARRAY[1..4] OF REAL;        (* Gradient vector g = B^T*Q*(A*x - r) - S*u_{k-1} *)")
-    w("    vecU_Candidate                          : ARRAY[1..4] OF REAL;        (* Candidate iterate vector in projected solver *)")
-    w("    vecU_LowerBound                         : ARRAY[1..4] OF REAL;        (* Lower saturation boundaries *)")
-    w("    vecU_UpperBound                         : ARRAY[1..4] OF REAL;        (* Upper saturation boundaries *)")
-    w("    vecDeltaU_Max                           : ARRAY[1..4] OF REAL;        (* Maximum allowed slew rate per 10 ms cycle *)")
-    w("    rCostJ_Current                          : REAL;                       (* Evaluated quadratic cost functional J *)")
-    w("    rCostJ_Best                             : REAL;                       (* Minimum cost across solver iterations *)")
-    w("    rLearningRateAlpha                      : REAL := 0.035;              (* Projected gradient descent step size *)")
-    w("")
-    w("    (* ==================================================================================================== *)")
-    w("    (*  2oo3 TRIPLE MODULAR REDUNDANCY (TMR) VOTING STRUCTURES & DISCREPANCY TIMERS                         *)")
-    w("    (* ==================================================================================================== *)")
-    w("    rVotedGasRailPress_bar                  : REAL;                       (* Voted 300-bar hydraulic gas rail pressure *)")
-    w("    bGasRailDiscrepancy                     : BOOL;                       (* Rail pressure sensor discrepancy flag *)")
-    w("    tGasRailDiscrepancyTimer                : TON;                        (* Rail pressure sensor discrepancy debouncer *)")
-    w("    rVotedAnnularLEL_Pct                    : REAL;                       (* Voted annular space hydrocarbon LEL [%] *)")
-    w("    bAnnularLELDiscrepancy                  : BOOL;                       (* Annular space LEL discrepancy flag *)")
-    w("    tAnnularLELDiscrepancyTimer             : TON;                        (* Annular space LEL discrepancy debouncer *)")
-    w("    rVotedBearingPress_bar                  : REAL;                       (* Voted main bearing lube oil pressure *)")
-    w("    bBearingPressDiscrepancy                : BOOL;                       (* Bearing oil pressure discrepancy flag *)")
-    w("    tBearingPressDiscrepancyTimer           : TON;                        (* Bearing oil pressure discrepancy debouncer *)")
-    w("    arrVotedCylPmax_bar                     : ARRAY[1..12] OF REAL;       (* Voted peak combustion pressure per cylinder *)")
-    w("    arrCylDiscrepancy                       : ARRAY[1..12] OF BOOL;       (* Cylinder pressure sensor discrepancy flags *)")
-    w("    arrCylDiscrepancyTimers                 : ARRAY[1..12] OF TON;        (* Cylinder pressure discrepancy debouncers *)")
-    w("    arrKnockIntensity_bar_deg               : ARRAY[1..12] OF REAL;       (* Dynamic dP/dθ knock intensity [bar/deg CA] *)")
-    w("    arrCylinderGasTrimFactor                : ARRAY[1..12] OF REAL;       (* Individual cylinder gas pulse width trim (0.7 to 1.0) *)")
-    w("    arrCylinderTimingRetard_degCA           : ARRAY[1..12] OF REAL;       (* Knock mitigation start-of-injection retard [deg CA] *)")
-    w("")
-    w("    (* ==================================================================================================== *)")
-    w("    (*  ISA-18.2 ALARM TRIP POINTS, DEADBANDS & THRESHOLD CONSTANTS                                         *)")
-    w("    (* ==================================================================================================== *)")
-    w("    c_rAnnularLEL_High                      : REAL := 10.0;               (* Annular space hydrocarbon High warning [% LEL] *)")
-    w("    c_rAnnularLEL_HighHigh                  : REAL := 30.0;               (* Annular space hydrocarbon High-High trip [% LEL] *)")
-    w("    c_rAnnularLEL_Deadband                  : REAL := 1.5;                (* Annular space hydrocarbon hysteresis [% LEL] *)")
-    w("    c_rGasRailPress_LL                      : REAL := 250.0;              (* FGSS gas rail Low-Low shutdown trip [bar] *)")
-    w("    c_rGasRailPress_L                       : REAL := 280.0;              (* FGSS gas rail Low warning alarm [bar] *)")
-    w("    c_rGasRailPress_H                       : REAL := 315.0;              (* FGSS gas rail High warning alarm [bar] *)")
-    w("    c_rGasRailPress_HH                      : REAL := 335.0;              (* FGSS gas rail High-High overpressure trip [bar] *)")
-    w("    c_rBearingPress_LL                      : REAL := 3.00;               (* Main bearing lube oil Low-Low emergency stop [bar] *)")
-    w("    c_rBearingPress_L                       : REAL := 3.80;               (* Main bearing lube oil Low warning alarm [bar] *)")
-    w("    c_rTurboVib_H                           : REAL := 15.0;               (* Turbocharger casing vibration High alarm [mm/s] *)")
-    w("    c_rTurboVib_HH                          : REAL := 25.0;               (* Turbocharger casing vibration High-High trip [mm/s] *)")
-    w("    c_rOilMist_H                            : REAL := 0.80;               (* Crankcase oil mist obscuration High alarm [mg/m3] *)")
-    w("    c_rOilMist_HH                           : REAL := 1.60;               (* Crankcase oil mist obscuration High-High trip [mg/m3] *)")
-    w("    c_rScavengeFire_H                       : REAL := 120.0;              (* Scavenge box fire detection High alarm [deg C] *)")
-    w("    c_rScavengeFire_HH                      : REAL := 180.0;              (* Scavenge box fire detection High-High trip [deg C] *)")
-    w("    c_rKnockIntensity_H                     : REAL := 3.50;               (* Cylinder combustion knock High warning [bar/deg CA] *)")
-    w("    c_rKnockIntensity_HH                    : REAL := 7.00;               (* Cylinder combustion knock High-High trip [bar/deg CA] *)")
-    w("    c_rExhTemp_H                            : REAL := 480.0;              (* Exhaust gas outlet High temperature alarm [deg C] *)")
-    w("    c_rExhTemp_HH                           : REAL := 525.0;              (* Exhaust gas outlet High-High temperature trip [deg C] *)")
-    w("    c_rBOGSubcoolerTemp_H                   : REAL := -145.0;             (* BOG subcooler heat exchanger High temp [deg C] *)")
-    w("    c_rBOGSuctionPress_H                    : REAL := 1.25;               (* Cargo tank BOG suction High pressure [bar(a)] *)")
-    w("")
-    w("    (* ==================================================================================================== *)")
-    w("    (*  FINITE STATE MACHINE (FSM) TIMERS, FLAGS & EXECUTION REGISTERS                                      *)")
-    w("    (* ==================================================================================================== *)")
-    w("    iFSM_State                              : INT := 0;                   (* Master state: 0=STANDBY, 10=SLOW_TURN, 20=MGO_CRUISE, *)")
-    w("                                                                          (* 30=N2_PURGE, 40=LEAK_TEST, 50=RAIL_PRESS, 60=TRANSITION, *)")
-    w("                                                                          (* 70=GAS_CRUISE, 80=ROUGH_SEAS, 90=GAS_TRIP, 100=POST_PURGE, 110=ESD *)")
-    w("    iPreviousFSMState                       : INT := -1;                  (* Previous cycle state register *)")
-    w("    bStateFirstScan                         : BOOL := TRUE;               (* One-shot transition pulse for state entry *)")
-    w("    tFSM_StateTimer                         : TON;                        (* Master in-state dwell timer *)")
-    w("    tSlowTurningTimer                       : TON;                        (* Cylinder blowdown slow-turning duration timer *)")
-    w("    tN2PurgeTimer                           : TON;                        (* Gas valve train nitrogen inerting timer *)")
-    w("    tFVTLeakDecayTimer                      : TON;                        (* Double block-and-bleed pressure decay test timer *)")
-    w("    tGasRailPressRampTimer                  : TON;                        (* 300-bar hydraulic rail controlled ramp timer *)")
-    w("    tBumplessTransferTimer                  : TON;                        (* Bumpless fuel changeover transition duration timer *)")
-    w("    tPostTripVentPurgeTimer                 : TON;                        (* Post-trip automated nitrogen purging timer *)")
-    w("    tEmergencyCooldownTimer                 : TON;                        (* Post-emergency shutdown auxiliary cooling timer *)")
-    w("    tRoughSeaDebounceTimer                  : TON;                        (* Rough sea-state wave disturbance filter timer *)")
-    w("")
-    w("    (* ==================================================================================================== *)")
-    w("    (*  INTERMEDIATE PROCESS CALCULATIONS, SCRATCHPADS & LOOP COUNTERS                                      *)")
-    w("    (* ==================================================================================================== *)")
-    w("    rFVT_TestInitialPress_bar               : REAL;                       (* Initial sealed pressure for leak decay test [bar] *)")
-    w("    rFVT_PressureDecayRate_bar_min          : REAL;                       (* Calculated rate of pressure loss [bar/min] *)")
-    w("    rRampedGasRailSetpoint_bar              : REAL;                       (* Dynamic ramped pressure target during startup [bar] *)")
-    w("    rTransferProgressFraction               : REAL;                       (* Progress ratio of bumpless fuel transition (0.0 to 1.0) *)")
-    w("    rFuelEnergyMGO_MJ_kg                    : REAL := 42.7;               (* Marine Gas Oil lower heating value [MJ/kg] *)")
-    w("    rFuelEnergyLNG_MJ_kg                    : REAL := 49.0;               (* Liquefied Natural Gas lower heating value [MJ/kg] *)")
-    w("    rTotalFuelMassFlow_kg_h                 : REAL;                       (* Combined instantaneous mass fuel consumption [kg/h] *)")
-    w("    rRoughSeaTorqueSpike_kNm                : REAL;                       (* High-pass filtered shaft torque ripple [kNm] *)")
-    w("    rPropellerRacingFactor                  : REAL;                       (* Propeller emergence shaft acceleration factor *)")
-    w("    rBOGCompressorSurgeMargin               : REAL;                       (* Calculated aerodynamic surge margin ratio *)")
-    w("    rBOGExpansionValvePID_P                 : REAL;                       (* Proportional action for JT expansion valve *)")
-    w("    rBOGExpansionValvePID_I                 : REAL;                       (* Integral accumulator for JT expansion valve *)")
-    w("    rBOGExpansionValvePID_Error             : REAL;                       (* Temperature control error for subcooler [deg C] *)")
-    w("    rGasBoosterPID_P                        : REAL;                       (* Proportional action for 300-bar pump servo *)")
-    w("    rGasBoosterPID_I                        : REAL;                       (* Integral accumulator for 300-bar pump servo *)")
-    w("    rGasBoosterPID_Error                    : REAL;                       (* Rail pressure error [bar] *)")
-    w("    rFeedForwardPumpDispl                   : REAL;                       (* Feed-forward displacement based on gas pulse widths *)")
-    w("    rSumCylGasEnergy                        : REAL;                       (* Total instantaneous gas injection energy [MJ] *)")
-    w("    rSumCylMGOEnergy                        : REAL;                       (* Total instantaneous MGO injection energy [MJ] *)")
-    w("    bMatricesInitialized                   : BOOL := FALSE;              (* Flag indicating state-space matrix load complete *)")
-    w("    i                                       : INT;                        (* General loop index counter *)")
-    w("    j                                       : INT;                        (* Matrix column loop counter *)")
-    w("    k                                       : INT;                        (* Matrix inner product loop counter *)")
-    w("    cylIdx                                  : INT;                        (* Engine cylinder index counter (1 to 12) *)")
-    w("    iterIdx                                 : INT;                        (* MPC projected solver iteration counter (1 to 8) *)")
-    w("END_VAR")
-    w("")
-    w("(* ==================================================================================================== *)")
-    w("(*  ONE-TIME INITIALIZATION: DISCRETE STATE-SPACE MATRICES & MPC QUADRATIC WEIGHTS                     *)")
-    w("(* ==================================================================================================== *)")
-    w("IF NOT bMatricesInitialized THEN")
-    w("    (* Matrix A (6x6): Engine Rotational, Turbocharger, Scavenge, Gas Rail, MIP, and BOG Thermal Dynamics *)")
-    w("    matA[1,1] := 0.9850; matA[1,2] := 0.0035; matA[1,3] := 0.0120; matA[1,4] := 0.0080; matA[1,5] := 0.0450; matA[1,6] := -0.0005;")
-    w("    matA[2,1] := 0.0520; matA[2,2] := 0.9420; matA[2,3] := -0.0350; matA[2,4] := 0.0150; matA[2,5] := 0.0650; matA[2,6] := 0.0000;")
-    w("    matA[3,1] := 0.0110; matA[3,2] := 0.0480; matA[3,3] := 0.9250; matA[3,4] := 0.0000; matA[3,5] := -0.0180; matA[3,6] := 0.0000;")
-    w("    matA[4,1] := -0.0040; matA[4,2] := 0.0000; matA[4,3] := 0.0000; matA[4,4] := 0.9620; matA[4,5] := -0.0220; matA[4,6] := 0.0015;")
-    w("    matA[5,1] := -0.0150; matA[5,2] := 0.0080; matA[5,3] := 0.0320; matA[5,4] := 0.0280; matA[5,5] := 0.8850; matA[5,6] := -0.0010;")
-    w("    matA[6,1] := 0.0000; matA[6,2] := 0.0000; matA[6,3] := 0.0000; matA[6,4] := 0.0020; matA[6,5] := 0.0000; matA[6,6] := 0.9780;")
-    w("")
-    w("    (* Matrix B (6x4): Controls = [u_gas (gas pulse), u_mgo (diesel rack), u_pump (hydraulic swashplate), u_jt (BOG valve)] *)")
-    w("    matB[1,1] := 0.0620; matB[1,2] := 0.0650; matB[1,3] := 0.0000; matB[1,4] := 0.0000;")
-    w("    matB[2,1] := 0.0850; matB[2,2] := 0.0920; matB[2,3] := 0.0000; matB[2,4] := 0.0000;")
-    w("    matB[3,1] := 0.0000; matB[3,2] := 0.0000; matB[3,3] := 0.0000; matB[3,4] := 0.0000;")
-    w("    matB[4,1] := -0.0950; matB[4,2] := 0.0000; matB[4,3] := 0.1450; matB[4,4] := 0.0000;")
-    w("    matB[5,1] := 0.1250; matB[5,2] := 0.1300; matB[5,3] := 0.0050; matB[5,4] := 0.0000;")
-    w("    matB[6,1] := 0.0000; matB[6,2] := 0.0000; matB[6,3] := 0.0000; matB[6,4] := -0.1850;")
-    w("")
-    w("    (* Matrix C (6x6): Observation matrix - Identity mapping to physical variables *)")
-    w("    FOR i := 1 TO 6 DO")
-    w("        FOR j := 1 TO 6 DO")
-    w("            IF i = j THEN")
-    w("                matC[i,j] := 1.0;")
-    w("            ELSE")
-    w("                matC[i,j] := 0.0;")
-    w("            END_IF;")
-    w("        END_FOR;")
-    w("    END_FOR;")
-    w("")
-    w("    (* Matrix D (6x4): Direct feedthrough - Strictly zero strictly causal system *)")
-    w("    FOR i := 1 TO 6 DO")
-    w("        FOR j := 1 TO 4 DO")
-    w("            matD[i,j] := 0.0;")
-    w("        END_FOR;")
-    w("    END_FOR;")
-    w("")
-    w("    (* State Observer Gains L (6x1) *)")
-    w("    vecObserverGainL[1] := 0.285; vecObserverGainL[2] := 0.190; vecObserverGainL[3] := 0.220;")
-    w("    vecObserverGainL[4] := 0.310; vecObserverGainL[5] := 0.245; vecObserverGainL[6] := 0.150;")
-    w("")
-    w("    (* MPC State Penalty Weights Matrix Q (6x6 Diagonal) *)")
-    w("    FOR i := 1 TO 6 DO")
-    w("        FOR j := 1 TO 6 DO")
-    w("            matQ_StateWeights[i,j] := 0.0;")
-    w("        END_FOR;")
-    w("    END_FOR;")
-    w("    matQ_StateWeights[1,1] := 250.0; (* Shaft RPM error penalty *)")
-    w("    matQ_StateWeights[2,2] := 15.0;  (* Turbocharger RPM deviation penalty *)")
-    w("    matQ_StateWeights[3,3] := 85.0;  (* Scavenge pressure deviation penalty *)")
-    w("    matQ_StateWeights[4,4] := 180.0; (* 300-bar gas rail pressure error penalty *)")
-    w("    matQ_StateWeights[5,5] := 120.0; (* Cylinder MIP balance error penalty *)")
-    w("    matQ_StateWeights[6,6] := 45.0;  (* Cryogenic BOG subcooler temperature penalty *)")
-    w("")
-    w("    (* MPC Control Effort Penalty Matrix R (4x4 Diagonal) - Favors LNG over expensive MGO *)")
-    w("    FOR i := 1 TO 4 DO")
-    w("        FOR j := 1 TO 4 DO")
-    w("            matR_ControlWeights[i,j] := 0.0;")
-    w("        END_FOR;")
-    w("    END_FOR;")
-    w("    matR_ControlWeights[1,1] := 5.0;  (* LNG Gas Fuel effort penalty - kept low to prioritize gas substitution *)")
-    w("    matR_ControlWeights[2,2] := 45.0; (* MGO Diesel Fuel effort penalty - high to penalize diesel usage *)")
-    w("    matR_ControlWeights[3,3] := 8.0;  (* Hydraulic pump displacement effort penalty *)")
-    w("    matR_ControlWeights[4,4] := 12.0; (* Cryogenic JT expansion valve throttling effort *)")
-    w("")
-    w("    (* MPC Slew Rate Penalty Matrix S (4x4 Diagonal) - Prevents acoustic gas waterhammer *)")
-    w("    FOR i := 1 TO 4 DO")
-    w("        FOR j := 1 TO 4 DO")
-    w("            matS_SlewWeights[i,j] := 0.0;")
-    w("        END_FOR;")
-    w("    END_FOR;")
-    w("    matS_SlewWeights[1,1] := 35.0; (* Gas injection rate of change penalty *)")
-    w("    matS_SlewWeights[2,2] := 30.0; (* MGO rack rate of change penalty *)")
-    w("    matS_SlewWeights[3,3] := 50.0; (* Hydraulic booster swashplate rate of change penalty *)")
-    w("    matS_SlewWeights[4,4] := 25.0; (* Cryogenic JT expansion valve rate penalty *)")
-    w("")
-    w("    (* MPC Terminal Cost Matrix P (6x6 Diagonal) - Solved discrete algebraic Riccati cost *)")
-    w("    FOR i := 1 TO 6 DO")
-    w("        FOR j := 1 TO 6 DO")
-    w("            matP_TerminalCost[i,j] := 0.0;")
-    w("        END_FOR;")
-    w("    END_FOR;")
-    w("    matP_TerminalCost[1,1] := 450.0; matP_TerminalCost[2,2] := 28.0; matP_TerminalCost[3,3] := 140.0;")
-    w("    matP_TerminalCost[4,4] := 320.0; matP_TerminalCost[5,5] := 210.0; matP_TerminalCost[6,6] := 80.0;")
-    w("")
-    w("    (* Actuator Box Constraints & Maximum Slew Limits per 10 ms cycle *)")
-    w("    vecU_LowerBound[1] := 0.00; vecU_UpperBound[1] := 1.00; vecDeltaU_Max[1] := 0.045;")
-    w("    vecU_LowerBound[2] := 0.00; vecU_UpperBound[2] := 1.00; vecDeltaU_Max[2] := 0.050;")
-    w("    vecU_LowerBound[3] := 0.00; vecU_UpperBound[3] := 1.00; vecDeltaU_Max[3] := 0.040;")
-    w("    vecU_LowerBound[4] := 0.00; vecU_UpperBound[4] := 1.00; vecDeltaU_Max[4] := 0.030;")
-    w("")
-    w("    (* Initialize cylinder trim factors and timing retards *)")
-    w("    FOR cylIdx := 1 TO 12 DO")
-    w("        arrCylinderGasTrimFactor[cylIdx] := 1.000;")
-    w("        arrCylinderTimingRetard_degCA[cylIdx] := 0.000;")
-    w("        arrCylinderGasCutoffActive[cylIdx] := FALSE;")
-    w("        arrCylinderGasInjPulseWidth_ms[cylIdx] := 0.00;")
-    w("        arrCylinderMGOInjPulseWidth_ms[cylIdx] := 0.00;")
-    w("        arrCylinderGasInjTiming_degCA[cylIdx] := 5.00;")
-    w("    END_FOR;")
-    w("")
-    w("    bMatricesInitialized := TRUE;")
-    w("END_IF;")
-    w("")
-    w("(* ==================================================================================================== *)")
-    w("(*  PHASE 1: 2oo3 TRIPLE MODULAR REDUNDANCY (TMR) SENSOR VOTING ARCHITECTURE                           *)")
-    w("(* ==================================================================================================== *)")
-    w("")
-    w("(* --- 1.1: Double-Wall Outer Pipe Annular Extraction Duct Hydrocarbon LEL (%) IR Detectors --- *)")
-    w("IF (rAnnularSpaceLEL_SensA_Pct >= rAnnularSpaceLEL_SensB_Pct AND rAnnularSpaceLEL_SensA_Pct <= rAnnularSpaceLEL_SensC_Pct) OR")
-    w("   (rAnnularSpaceLEL_SensA_Pct >= rAnnularSpaceLEL_SensC_Pct AND rAnnularSpaceLEL_SensA_Pct <= rAnnularSpaceLEL_SensB_Pct) THEN")
-    w("    rVotedAnnularLEL_Pct := rAnnularSpaceLEL_SensA_Pct;")
-    w("ELSIF (rAnnularSpaceLEL_SensB_Pct >= rAnnularSpaceLEL_SensA_Pct AND rAnnularSpaceLEL_SensB_Pct <= rAnnularSpaceLEL_SensC_Pct) OR")
-    w("      (rAnnularSpaceLEL_SensB_Pct >= rAnnularSpaceLEL_SensC_Pct AND rAnnularSpaceLEL_SensB_Pct <= rAnnularSpaceLEL_SensA_Pct) THEN")
-    w("    rVotedAnnularLEL_Pct := rAnnularSpaceLEL_SensB_Pct;")
-    w("ELSE")
-    w("    rVotedAnnularLEL_Pct := rAnnularSpaceLEL_SensC_Pct;")
-    w("END_IF;")
-    w("")
-    w("(* Detect sensor drift or transmitter failure among Annular LEL channels *)")
-    w("bAnnularLELDiscrepancy := (ABS(rAnnularSpaceLEL_SensA_Pct - rAnnularSpaceLEL_SensB_Pct) > 5.0) OR")
-    w("                          (ABS(rAnnularSpaceLEL_SensB_Pct - rAnnularSpaceLEL_SensC_Pct) > 5.0) OR")
-    w("                          (ABS(rAnnularSpaceLEL_SensC_Pct - rAnnularSpaceLEL_SensA_Pct) > 5.0);")
-    w("tAnnularLELDiscrepancyTimer(IN := bAnnularLELDiscrepancy, PT := T#2S500MS);")
-    w("")
-    w("(* --- 1.2: FGSS 300-Bar Hydraulic Common Rail Pressure Transmitters --- *)")
-    w("IF (rGasRailPressure_SensA_bar >= rGasRailPressure_SensB_bar AND rGasRailPressure_SensA_bar <= rGasRailPressure_SensC_bar) OR")
-    w("   (rGasRailPressure_SensA_bar >= rGasRailPressure_SensC_bar AND rGasRailPressure_SensA_bar <= rGasRailPressure_SensB_bar) THEN")
-    w("    rVotedGasRailPress_bar := rGasRailPressure_SensA_bar;")
-    w("ELSIF (rGasRailPressure_SensB_bar >= rGasRailPressure_SensA_bar AND rGasRailPressure_SensB_bar <= rGasRailPressure_SensC_bar) OR")
-    w("      (rGasRailPressure_SensB_bar >= rGasRailPressure_SensC_bar AND rGasRailPressure_SensB_bar <= rGasRailPressure_SensA_bar) THEN")
-    w("    rVotedGasRailPress_bar := rGasRailPressure_SensB_bar;")
-    w("ELSE")
-    w("    rVotedGasRailPress_bar := rGasRailPressure_SensC_bar;")
-    w("END_IF;")
-    w("")
-    w("(* Discrepancy detection on high pressure gas rail transducers (>12.0 bar spread) *)")
-    w("bGasRailDiscrepancy := (ABS(rGasRailPressure_SensA_bar - rGasRailPressure_SensB_bar) > 12.0) OR")
-    w("                       (ABS(rGasRailPressure_SensB_bar - rGasRailPressure_SensC_bar) > 12.0) OR")
-    w("                       (ABS(rGasRailPressure_SensC_bar - rGasRailPressure_SensA_bar) > 12.0);")
-    w("tGasRailDiscrepancyTimer(IN := bGasRailDiscrepancy, PT := T#500MS);")
-    w("")
-    w("(* --- 1.3: Main Engine Crosshead & Crankpin Bearing Lubricating Oil Pressure --- *)")
-    w("IF (rMainBearingOilPress_SensA_bar >= rMainBearingOilPress_SensB_bar AND rMainBearingOilPress_SensA_bar <= rMainBearingOilPress_SensC_bar) OR")
-    w("   (rMainBearingOilPress_SensA_bar >= rMainBearingOilPress_SensC_bar AND rMainBearingOilPress_SensA_bar <= rMainBearingOilPress_SensB_bar) THEN")
-    w("    rVotedBearingPress_bar := rMainBearingOilPress_SensA_bar;")
-    w("ELSIF (rMainBearingOilPress_SensB_bar >= rMainBearingOilPress_SensA_bar AND rMainBearingOilPress_SensB_bar <= rMainBearingOilPress_SensC_bar) OR")
-    w("      (rMainBearingOilPress_SensB_bar >= rMainBearingOilPress_SensC_bar AND rMainBearingOilPress_SensB_bar <= rMainBearingOilPress_SensA_bar) THEN")
-    w("    rVotedBearingPress_bar := rMainBearingOilPress_SensB_bar;")
-    w("ELSE")
-    w("    rVotedBearingPress_bar := rMainBearingOilPress_SensC_bar;")
-    w("END_IF;")
-    w("")
-    w("bBearingPressDiscrepancy := (ABS(rMainBearingOilPress_SensA_bar - rMainBearingOilPress_SensB_bar) > 0.50) OR")
-    w("                            (ABS(rMainBearingOilPress_SensB_bar - rMainBearingOilPress_SensC_bar) > 0.50) OR")
-    w("                            (ABS(rMainBearingOilPress_SensC_bar - rMainBearingOilPress_SensA_bar) > 0.50);")
-    w("tBearingPressDiscrepancyTimer(IN := bBearingPressDiscrepancy, PT := T#1S0MS);")
-    w("")
-    w("(* --- 1.4: In-Cylinder Peak Pressure 2oo3 Voting & Dynamic Knock Intensity per Cylinder --- *)")
-    w("FOR cylIdx := 1 TO 12 DO")
-    w("    (* Mid-value selection among three Kistler transducers for cylinder cylIdx *)")
-    w("    IF (arrCylinderPmax_SensA_bar[cylIdx] >= arrCylinderPmax_SensB_bar[cylIdx] AND arrCylinderPmax_SensA_bar[cylIdx] <= arrCylinderPmax_SensC_bar[cylIdx]) OR")
-    w("       (arrCylinderPmax_SensA_bar[cylIdx] >= arrCylinderPmax_SensC_bar[cylIdx] AND arrCylinderPmax_SensA_bar[cylIdx] <= arrCylinderPmax_SensB_bar[cylIdx]) THEN")
-    w("        arrVotedCylPmax_bar[cylIdx] := arrCylinderPmax_SensA_bar[cylIdx];")
-    w("    ELSIF (arrCylinderPmax_SensB_bar[cylIdx] >= arrCylinderPmax_SensA_bar[cylIdx] AND arrCylinderPmax_SensB_bar[cylIdx] <= arrCylinderPmax_SensC_bar[cylIdx]) OR")
-    w("          (arrCylinderPmax_SensB_bar[cylIdx] >= arrCylinderPmax_SensC_bar[cylIdx] AND arrCylinderPmax_SensB_bar[cylIdx] <= arrCylinderPmax_SensA_bar[cylIdx]) THEN")
-    w("        arrVotedCylPmax_bar[cylIdx] := arrCylinderPmax_SensB_bar[cylIdx];")
-    w("    ELSE")
-    w("        arrVotedCylPmax_bar[cylIdx] := arrCylinderPmax_SensC_bar[cylIdx];")
-    w("    END_IF;")
-    w("")
-    w("    (* Discrepancy monitoring across the three piezoresistive channels per cylinder (>18.0 bar spread) *)")
-    w("    arrCylDiscrepancy[cylIdx] := (ABS(arrCylinderPmax_SensA_bar[cylIdx] - arrCylinderPmax_SensB_bar[cylIdx]) > 18.0) OR")
-    w("                                 (ABS(arrCylinderPmax_SensB_bar[cylIdx] - arrCylinderPmax_SensC_bar[cylIdx]) > 18.0) OR")
-    w("                                 (ABS(arrCylinderPmax_SensC_bar[cylIdx] - arrCylinderPmax_SensA_bar[cylIdx]) > 18.0);")
-    w("    arrCylDiscrepancyTimers[cylIdx](IN := arrCylDiscrepancy[cylIdx], PT := T#750MS);")
-    w("")
-    w("    (* Knock intensity calculation: rate of pressure rise dP/dθ approximation relative to compression pressure *)")
-    w("    IF arrCylinderPcomp_bar[cylIdx] > 40.0 THEN")
-    w("        arrKnockIntensity_bar_deg[cylIdx] := (arrVotedCylPmax_bar[cylIdx] - arrCylinderPcomp_bar[cylIdx]) / 22.0;")
-    w("    ELSE")
-    w("        arrKnockIntensity_bar_deg[cylIdx] := 0.0;")
-    w("    END_IF;")
-    w("")
-    w("    (* Proactive closed-loop knock trimming per cylinder *)")
-    w("    IF arrKnockIntensity_bar_deg[cylIdx] >= c_rKnockIntensity_HH THEN")
-    w("        (* Severe detonation knock: cut off gas injection on this specific cylinder immediately *)")
-    w("        arrCylinderGasCutoffActive[cylIdx] := TRUE;")
-    w("        arrCylinderGasTrimFactor[cylIdx] := 0.00;")
-    w("        arrCylinderTimingRetard_degCA[cylIdx] := 6.00;")
-    w("    ELSIF arrKnockIntensity_bar_deg[cylIdx] >= c_rKnockIntensity_H THEN")
-    w("        (* Incipient knocking: retard gas injection timing and de-rate gas pulse width *)")
-    w("        arrCylinderGasCutoffActive[cylIdx] := FALSE;")
-    w("        IF arrCylinderTimingRetard_degCA[cylIdx] < 4.00 THEN")
-    w("            arrCylinderTimingRetard_degCA[cylIdx] := arrCylinderTimingRetard_degCA[cylIdx] + 0.050;")
-    w("        END_IF;")
-    w("        IF arrCylinderGasTrimFactor[cylIdx] > 0.750 THEN")
-    w("            arrCylinderGasTrimFactor[cylIdx] := arrCylinderGasTrimFactor[cylIdx] - 0.005;")
-    w("        END_IF;")
-    w("    ELSE")
-    w("        (* Normal combustion: gradually restore nominal injection timing and pulse width *)")
-    w("        arrCylinderGasCutoffActive[cylIdx] := FALSE;")
-    w("        IF arrCylinderTimingRetard_degCA[cylIdx] > 0.00 THEN")
-    w("            arrCylinderTimingRetard_degCA[cylIdx] := arrCylinderTimingRetard_degCA[cylIdx] - 0.010;")
-    w("        END_IF;")
-    w("        IF arrCylinderGasTrimFactor[cylIdx] < 1.000 THEN")
-    w("            arrCylinderGasTrimFactor[cylIdx] := arrCylinderGasTrimFactor[cylIdx] + 0.002;")
-    w("        END_IF;")
-    w("    END_IF;")
-    w("END_FOR;")
-    w("")
-    w("(* ==================================================================================================== *)")
-    w("(*  PHASE 2: DISCRETE STATE-SPACE MODEL EVALUATION & OBSERVER UPDATE                                    *)")
-    w("(*  Dynamic state propagation at 10 ms cycle: x_{k+1} = A*x_k + B*u_k, y_k = C*x_k + D*u_k              *)")
-    w("(* ==================================================================================================== *)")
-    w("")
-    w("(* Compute predicted state evolution: vecX_Next = matA * vecX_State + matB * vecU_Control *)")
-    w("FOR i := 1 TO 6 DO")
-    w("    vecX_Next[i] := 0.0;")
-    w("    FOR k := 1 TO 6 DO")
-    w("        vecX_Next[i] := vecX_Next[i] + (matA[i,k] * vecX_State[k]);")
-    w("    END_FOR;")
-    w("    FOR k := 1 TO 4 DO")
-    w("        vecX_Next[i] := vecX_Next[i] + (matB[i,k] * vecU_Control[k]);")
-    w("    END_FOR;")
-    w("END_FOR;")
-    w("")
-    w("(* Luenberger State Observer Correction using physical sensor feedback deviations *)")
-    w("(* Error 1: Shaft RPM deviation from nominal *)")
-    w("vecY_Output[1] := rMeasuredShaftRPM - rEngineSpeedSetpoint_RPM;")
-    w("(* Error 2: Turbocharger RPM deviation *)")
-    w("vecY_Output[2] := rTurbochargerSpeed_RPM - 14200.0;")
-    w("(* Error 3: Scavenge receiver pressure deviation *)")
-    w("vecY_Output[3] := rScavengeAirPressure_bar - 3.45;")
-    w("(* Error 4: 300-bar gas rail pressure deviation *)")
-    w("vecY_Output[4] := rVotedGasRailPress_bar - rGasInjectionRailPressureSetpoint_bar;")
-    w("(* Error 5: Average indicated mean pressure deviation *)")
-    w("vecY_Output[5] := (arrVotedCylPmax_bar[1] + arrVotedCylPmax_bar[2] + arrVotedCylPmax_bar[3] +")
-    w("                   arrVotedCylPmax_bar[4] + arrVotedCylPmax_bar[5] + arrVotedCylPmax_bar[6] +")
-    w("                   arrVotedCylPmax_bar[7] + arrVotedCylPmax_bar[8] + arrVotedCylPmax_bar[9] +")
-    w("                   arrVotedCylPmax_bar[10] + arrVotedCylPmax_bar[11] + arrVotedCylPmax_bar[12]) / 12.0 - 185.0;")
-    w("(* Error 6: Cryogenic BOG subcooler heat exchanger outlet temperature deviation *)")
-    w("vecY_Output[6] := rCryoBOGSubcoolerOutletTemp_degC - (-155.0);")
-    w("")
-    w("(* Update state vector with observer correction innovation *)")
-    w("FOR i := 1 TO 6 DO")
-    w("    vecX_State[i] := vecX_Next[i] + (vecObserverGainL[i] * (vecY_Output[i] - vecX_Next[i]));")
-    w("END_FOR;")
-    w("")
-    w("(* State Saturation Clamping - Physical boundary constraints *)")
-    w("IF vecX_State[1] < -20.0 THEN vecX_State[1] := -20.0; ELSIF vecX_State[1] > 20.0 THEN vecX_State[1] := 20.0; END_IF;")
-    w("IF vecX_State[2] < -5000.0 THEN vecX_State[2] := -5000.0; ELSIF vecX_State[2] > 5000.0 THEN vecX_State[2] := 5000.0; END_IF;")
-    w("IF vecX_State[3] < -2.0 THEN vecX_State[3] := -2.0; ELSIF vecX_State[3] > 2.0 THEN vecX_State[3] := 2.0; END_IF;")
-    w("IF vecX_State[4] < -80.0 THEN vecX_State[4] := -80.0; ELSIF vecX_State[4] > 80.0 THEN vecX_State[4] := 80.0; END_IF;")
-    w("IF vecX_State[5] < -50.0 THEN vecX_State[5] := -50.0; ELSIF vecX_State[5] > 50.0 THEN vecX_State[5] := 50.0; END_IF;")
-    w("IF vecX_State[6] < -30.0 THEN vecX_State[6] := -30.0; ELSIF vecX_State[6] > 30.0 THEN vecX_State[6] := 30.0; END_IF;")
-    w("")
-    w("(* ==================================================================================================== *)")
-    w("(*  PHASE 3: RECEDING-HORIZON MODEL PREDICTIVE CONTROL (MPC) & KNOCK MITIGATION                         *)")
-    w("(* ==================================================================================================== *)")
-    w("")
-    w("(* Set target state reference vector r_k based on engine speed demand and setpoints *)")
-    w("vecReference[1] := 0.00; (* Zero speed error target *)")
-    w("vecReference[2] := 0.00; (* Nominal turbocharger speed *)")
-    w("vecReference[3] := 0.00; (* Nominal scavenge manifold pressure *)")
-    w("vecReference[4] := 0.00; (* Zero gas rail pressure error *)")
-    w("vecReference[5] := 0.00; (* Cylinders perfectly balanced at nominal MIP *)")
-    w("vecReference[6] := 0.00; (* Cryogenic subcooler at target -155 deg C *)")
-    w("")
-    w("(* Calculate state tracking error: e = x - r *)")
-    w("FOR i := 1 TO 6 DO")
-    w("    vecTrackingError[i] := vecX_State[i] - vecReference[i];")
-    w("END_FOR;")
-    w("")
-    w("(* Calculate Projected Quadratic Programming Hessian Matrix H = B^T * Q * B + R + S (4x4) *)")
-    w("FOR i := 1 TO 4 DO")
-    w("    FOR j := 1 TO 4 DO")
-    w("        matH_Hessian[i,j] := 0.0;")
-    w("        FOR k := 1 TO 6 DO")
-    w("            matH_Hessian[i,j] := matH_Hessian[i,j] + (matB[k,i] * matQ_StateWeights[k,k] * matB[k,j]);")
-    w("        END_FOR;")
-    w("        IF i = j THEN")
-    w("            matH_Hessian[i,j] := matH_Hessian[i,j] + matR_ControlWeights[i,i] + matS_SlewWeights[i,i];")
-    w("        END_IF;")
-    w("    END_FOR;")
-    w("END_FOR;")
-    w("")
-    w("(* Calculate Gradient Vector: g = B^T * Q * (A * x - r) - S * u_{k-1} *)")
-    w("FOR i := 1 TO 4 DO")
-    w("    vecGrad_Gradient[i] := 0.0;")
-    w("    FOR k := 1 TO 6 DO")
-    w("        (* Temporary inner product: row k of A * x *)")
-    w("        rRoughSeaTorqueSpike_kNm := 0.0;")
-    w("        FOR j := 1 TO 6 DO")
-    w("            rRoughSeaTorqueSpike_kNm := rRoughSeaTorqueSpike_kNm + (matA[k,j] * vecX_State[j]);")
-    w("        END_FOR;")
-    w("        vecGrad_Gradient[i] := vecGrad_Gradient[i] + (matB[k,i] * matQ_StateWeights[k,k] * (rRoughSeaTorqueSpike_kNm - vecReference[k]));")
-    w("    END_FOR;")
-    w("    vecGrad_Gradient[i] := vecGrad_Gradient[i] - (matS_SlewWeights[i,i] * vecU_Previous[i]);")
-    w("END_FOR;")
-    w("")
-    w("(* Initialize candidate control vector with previous cycle solution *)")
-    w("FOR i := 1 TO 4 DO")
-    w("    vecU_Candidate[i] := vecU_Previous[i];")
-    w("END_FOR;")
-    w("")
-    w("(* Iterative Projected Gradient Descent Solver (8 Iterations with Box Constraints & Slew Rate Limits) *)")
-    w("FOR iterIdx := 1 TO 8 DO")
-    w("    FOR i := 1 TO 4 DO")
-    w("        (* Compute gradient step: grad_step = H * u + g *)")
-    w("        rRoughSeaTorqueSpike_kNm := vecGrad_Gradient[i];")
-    w("        FOR k := 1 TO 4 DO")
-    w("            rRoughSeaTorqueSpike_kNm := rRoughSeaTorqueSpike_kNm + (matH_Hessian[i,k] * vecU_Candidate[k]);")
-    w("        END_FOR;")
-    w("")
-    w("        (* Update candidate input *)")
-    w("        vecU_Candidate[i] := vecU_Candidate[i] - (rLearningRateAlpha * rRoughSeaTorqueSpike_kNm);")
-    w("")
-    w("        (* Apply Slew Rate Bounds: |u - u_prev| <= deltaU_Max *)")
-    w("        IF (vecU_Candidate[i] - vecU_Previous[i]) > vecDeltaU_Max[i] THEN")
-    w("            vecU_Candidate[i] := vecU_Previous[i] + vecDeltaU_Max[i];")
-    w("        ELSIF (vecU_Candidate[i] - vecU_Previous[i]) < -vecDeltaU_Max[i] THEN")
-    w("            vecU_Candidate[i] := vecU_Previous[i] - vecDeltaU_Max[i];")
-    w("        END_IF;")
-    w("")
-    w("        (* Apply Actuator Saturation Box Constraints *)")
-    w("        IF vecU_Candidate[i] < vecU_LowerBound[i] THEN")
-    w("            vecU_Candidate[i] := vecU_LowerBound[i];")
-    w("        ELSIF vecU_Candidate[i] > vecU_UpperBound[i] THEN")
-    w("            vecU_Candidate[i] := vecU_UpperBound[i];")
-    w("        END_IF;")
-    w("    END_FOR;")
-    w("END_FOR;")
-    w("")
-    w("(* Sea State Wave Encounter Torque Compensation & Propeller Racing Detection *)")
-    w("rRoughSeaTorqueSpike_kNm := rSeaStateTorqueDisturbance_kNm;")
-    w("rPropellerRacingFactor := ABS(rMeasuredShaftRPM - rEngineSpeedActual_RPM) / 0.100;")
-    w("")
-    w("(* If heavy wave encounter causes propeller aeration / racing, de-rate gas fuel to prevent flameout/knock *)")
-    w("IF (rRoughSeaTorqueSpike_kNm < -1200.0) OR (rPropellerRacingFactor > 2.50) THEN")
-    w("    (* Heavy sea-state wave load dump: reduce gas demand, increase MGO diesel margin *)")
-    w("    vecU_Candidate[1] := vecU_Candidate[1] * 0.70; (* Cut gas substitution *)")
-    w("    vecU_Candidate[2] := vecU_Candidate[2] + 0.25; (* Boost MGO governor reserve *)")
-    w("    IF vecU_Candidate[2] > 1.00 THEN vecU_Candidate[2] := 1.00; END_IF;")
-    w("END_IF;")
-    w("")
-    w("(* Store solved control inputs *)")
-    w("FOR i := 1 TO 4 DO")
-    w("    vecDeltaU[i] := vecU_Candidate[i] - vecU_Previous[i];")
-    w("    vecU_Control[i] := vecU_Candidate[i];")
-    w("    vecU_Previous[i] := vecU_Control[i];")
-    w("END_FOR;")
-    w("")
-    w("(* Calculate Delivered Fuel Energy Balance & LNG Substitution Percentage *)")
-    w("rSumCylGasEnergy := vecU_Control[1] * rFuelEnergyLNG_MJ_kg * 480.0;")
-    w("rSumCylMGOEnergy := vecU_Control[2] * rFuelEnergyMGO_MJ_kg * 520.0;")
-    w("IF (rSumCylGasEnergy + rSumCylMGOEnergy) > 1.0 THEN")
-    w("    rLNGSubstitutionRatio_Pct := (rSumCylGasEnergy / (rSumCylGasEnergy + rSumCylMGOEnergy)) * 100.0;")
-    w("ELSE")
-    w("    rLNGSubstitutionRatio_Pct := 0.0;")
-    w("END_IF;")
-    w("")
-    w("(* ==================================================================================================== *)")
-    w("(*  PHASE 4: CRYOGENIC BOG SUBCOOLER RE-LIQUEFACTION & FGSS 300-BAR HYDRAULIC CONTROL                 *)")
-    w("(* ==================================================================================================== *)")
-    w("")
-    w("(* --- 4.1: Cargo Tank BOG Suction Pressure & Cryogenic Compressor Speed Control --- *)")
-    w("IF rCryoBOGSuctionPress_bar > 1.08 THEN")
-    w("    (* Ramp compressor speed to maintain tank pressure between 1.05 and 1.12 bar(a) *)")
-    w("    rCryoCompressorSpeedDemand_RPM := 8500.0 + ((rCryoBOGSuctionPress_bar - 1.08) * 12500.0);")
-    w("    IF rCryoCompressorSpeedDemand_RPM > 14500.0 THEN")
-    w("        rCryoCompressorSpeedDemand_RPM := 14500.0;")
-    w("    END_IF;")
-    w("ELSE")
-    w("    rCryoCompressorSpeedDemand_RPM := 4500.0; (* Minimum idle speed *)")
-    w("END_IF;")
-    w("")
-    w("(* --- 4.2: Cryogenic Subcooler Joule-Thomson Expansion Valve PID Closed Loop --- *)")
-    w("(* Setpoint is -155.0 deg C. Positive error means outlet is too warm, requiring more JT expansion *)")
-    w("rBOGExpansionValvePID_Error := rCryoBOGSubcoolerOutletTemp_degC - (-155.0);")
-    w("rBOGExpansionValvePID_P := rBOGExpansionValvePID_Error * 1.85;")
-    w("rBOGExpansionValvePID_I := rBOGExpansionValvePID_I + (rBOGExpansionValvePID_Error * 0.015 * 0.010);")
-    w("IF rBOGExpansionValvePID_I > 35.0 THEN rBOGExpansionValvePID_I := 35.0; ELSIF rBOGExpansionValvePID_I < -20.0 THEN rBOGExpansionValvePID_I := -20.0; END_IF;")
-    w("rCryoBOGExpansionValveCV_Pct := 45.0 + rBOGExpansionValvePID_P + rBOGExpansionValvePID_I + (vecU_Control[4] * 20.0);")
-    w("IF rCryoBOGExpansionValveCV_Pct < 5.0 THEN rCryoBOGExpansionValveCV_Pct := 5.0; ELSIF rCryoBOGExpansionValveCV_Pct > 100.0 THEN rCryoBOGExpansionValveCV_Pct := 100.0; END_IF;")
-    w("")
-    w("(* --- 4.3: Cryogenic Compressor Anti-Surge Recirculation Valve Control --- *)")
-    w("(* Surge margin calculation based on pressure ratio vs flow characteristic *)")
-    w("IF rCryoBOGSuctionPress_bar > 0.50 THEN")
-    w("    rBOGCompressorSurgeMargin := (6.50 / rCryoBOGSuctionPress_bar) / ((rCryoCompressorSpeedDemand_RPM / 14500.0) + 0.10);")
-    w("ELSE")
-    w("    rBOGCompressorSurgeMargin := 10.0;")
-    w("END_IF;")
-    w("")
-    w("IF rBOGCompressorSurgeMargin > 4.20 THEN")
-    w("    (* Close to surge boundary: modulate anti-surge recycle valve open immediately *)")
-    w("    rBOGAntiSurgeValveCV_Pct := (rBOGCompressorSurgeMargin - 4.20) * 85.0;")
-    w("    IF rBOGAntiSurgeValveCV_Pct > 100.0 THEN rBOGAntiSurgeValveCV_Pct := 100.0; END_IF;")
-    w("ELSE")
-    w("    rBOGAntiSurgeValveCV_Pct := 0.0; (* Fully closed in stable operating region *)")
-    w("END_IF;")
-    w("")
-    w("(* --- 4.4: FGSS 300-Bar Hydraulic Common Rail Booster Pump Closed-Loop Servo --- *)")
-    w("rGasBoosterPID_Error := rGasInjectionRailPressureSetpoint_bar - rVotedGasRailPress_bar;")
-    w("rGasBoosterPID_P := rGasBoosterPID_Error * 0.85;")
-    w("rGasBoosterPID_I := rGasBoosterPID_I + (rGasBoosterPID_Error * 0.025 * 0.010);")
-    w("IF rGasBoosterPID_I > 40.0 THEN rGasBoosterPID_I := 40.0; ELSIF rGasBoosterPID_I < -20.0 THEN rGasBoosterPID_I := -20.0; END_IF;")
-    w("")
-    w("(* Feed-forward displacement based on engine total gas mass consumption *)")
-    w("rFeedForwardPumpDispl := vecU_Control[1] * 65.0;")
-    w("rGasBoosterHydraulicPumpDispl_Pct := rFeedForwardPumpDispl + rGasBoosterPID_P + rGasBoosterPID_I + (vecU_Control[3] * 15.0);")
-    w("IF rGasBoosterHydraulicPumpDispl_Pct < 0.0 THEN rGasBoosterHydraulicPumpDispl_Pct := 0.0; ELSIF rGasBoosterHydraulicPumpDispl_Pct > 100.0 THEN rGasBoosterHydraulicPumpDispl_Pct := 100.0; END_IF;")
-    w("")
-    w("(* ==================================================================================================== *)")
-    w("(*  PHASE 5: MULTI-STAGE FINITE STATE MACHINE (12-STAGE PROPULSION & GAS CYCLE)                         *)")
-    w("(* ==================================================================================================== *)")
-    w("")
-    w("(* Detect state transitions to pulse bStateFirstScan *)")
-    w("IF iFSM_State <> iPreviousFSMState THEN")
-    w("    bStateFirstScan := TRUE;")
-    w("    iPreviousFSMState := iFSM_State;")
-    w("ELSE")
-    w("    bStateFirstScan := FALSE;")
-    w("END_IF;")
-    w("")
-    w("(* Master in-state timer execution *)")
-    w("tFSM_StateTimer(IN := NOT bStateFirstScan, PT := T#7200S);")
-    w("")
-    w("CASE iFSM_State OF")
-    w("")
-    w("    0: (* ENGINE_STANDBY_MGO_PRELUBE *)")
-    w("        bGasModeActive := FALSE;")
-    w("        bDieselFallbackActive := FALSE;")
-    w("        bBumplessTransferInProgress := FALSE;")
-    w("        bGasMasterBlockValve1_CMD := FALSE;")
-    w("        bGasMasterBlockValve2_CMD := FALSE;")
-    w("        bGasVentBleedValve_CMD := TRUE; (* Vented to flare/mast *)")
-    w("        bN2InertPurgeValve_CMD := FALSE;")
-    w("        bN2VentValve_CMD := FALSE;")
-    w("        bAnnularVentFanHighSpeed_CMD := FALSE;")
-    w("        rGasInjectionRailPressureSetpoint_bar := 0.0;")
-    w("        rMGOPilotFuelIndex_Pct := 0.0;")
-    w("        rMGOMainFuelIndex_Pct := 0.0;")
-    w("")
-    w("        (* Check permissives for engine startup on MGO *)")
-    w("        IF bEnableMasterControl AND bEngineStartPermissive AND NOT bEmergencyShutdownTripped THEN")
-    w("            IF rVotedBearingPress_bar >= c_rBearingPress_L THEN")
-    w("                iFSM_State := 10; (* Advance to slow-turning blowdown *)")
-    w("            END_IF;")
-    w("        END_IF;")
-    w("")
-    w("    10: (* DIESEL_SLOW_TURNING_BLOWDOWN *)")
-    w("        bGasModeActive := FALSE;")
-    w("        bDieselFallbackActive := FALSE;")
-    w("        bGasVentBleedValve_CMD := TRUE;")
-    w("        tSlowTurningTimer(IN := TRUE, PT := T#30S);")
-    w("")
-    w("        (* Slow turning engine on starting air for 2 full revolutions to verify no hydraulic lock *)")
-    w("        IF tSlowTurningTimer.Q THEN")
-    w("            tSlowTurningTimer(IN := FALSE);")
-    w("            iFSM_State := 20; (* Advance to MGO Cruising Propulsion *)")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped THEN")
-    w("            tSlowTurningTimer(IN := FALSE);")
-    w("            iFSM_State := 110;")
-    w("        END_IF;")
-    w("")
-    w("    20: (* MGO_CRUISING_PROPULSION_STABLE *)")
-    w("        bGasModeActive := FALSE;")
-    w("        bDieselFallbackActive := FALSE;")
-    w("        bBumplessTransferInProgress := FALSE;")
-    w("        bGasMasterBlockValve1_CMD := FALSE;")
-    w("        bGasMasterBlockValve2_CMD := FALSE;")
-    w("        bGasVentBleedValve_CMD := TRUE;")
-    w("        rGasInjectionRailPressureSetpoint_bar := 0.0;")
-    w("")
-    w("        (* Pure diesel propulsion control *)")
-    w("        rMGOMainFuelIndex_Pct := vecU_Control[2] * 100.0;")
-    w("        rMGOPilotFuelIndex_Pct := 0.0;")
-    w("")
-    w("        (* Check prerequisites for gas admission: load > 30%, speed > 45 RPM, scavenge press > 2.0 bar *)")
-    w("        IF bGasModePermissive AND (rMeasuredShaftRPM > 45.0) AND (rScavengeAirPressure_bar > 2.0) AND")
-    w("           bCryoHighPressurePumpReady AND bN2InertPurgeAvailable AND bVentilationFanRunStatus THEN")
-    w("            iFSM_State := 30; (* Begin Nitrogen Inert Purge of Fuel Valve Train *)")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped THEN")
-    w("            iFSM_State := 110;")
-    w("        END_IF;")
-    w("")
-    w("    30: (* GAS_VALVE_TRAIN_N2_INERT_PURGE *)")
-    w("        (* Keep engine running steadily on 100% MGO diesel *)")
-    w("        rMGOMainFuelIndex_Pct := vecU_Control[2] * 100.0;")
-    w("        bAnnularVentFanHighSpeed_CMD := TRUE; (* Boost annular ventilation to max *)")
-    w("        bGasMasterBlockValve1_CMD := FALSE;")
-    w("        bGasMasterBlockValve2_CMD := FALSE;")
-    w("        bGasVentBleedValve_CMD := FALSE;")
-    w("        bN2InertPurgeValve_CMD := TRUE; (* Inject high pressure inert N2 *)")
-    w("        bN2VentValve_CMD := TRUE;       (* Vent to overboard mast *)")
-    w("")
-    w("        tN2PurgeTimer(IN := TRUE, PT := T#45S);")
-    w("        IF tN2PurgeTimer.Q THEN")
-    w("            tN2PurgeTimer(IN := FALSE);")
-    w("            bN2InertPurgeValve_CMD := FALSE;")
-    w("            bN2VentValve_CMD := FALSE;")
-    w("            iFSM_State := 40; (* Proceed to FVT Pressure Decay Leak Test *)")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped OR bManualGasTripCommand THEN")
-    w("            tN2PurgeTimer(IN := FALSE);")
-    w("            iFSM_State := 90;")
-    w("        END_IF;")
-    w("")
-    w("    40: (* FVT_PRESSURE_DECAY_LEAK_TEST *)")
-    w("        (* Engine still cruising on 100% MGO *)")
-    w("        rMGOMainFuelIndex_Pct := vecU_Control[2] * 100.0;")
-    w("        bGasMasterBlockValve1_CMD := FALSE;")
-    w("        bGasMasterBlockValve2_CMD := FALSE;")
-    w("        bGasVentBleedValve_CMD := FALSE;")
-    w("")
-    w("        IF bStateFirstScan THEN")
-    w("            rFVT_TestInitialPress_bar := rVotedGasRailPress_bar;")
-    w("        END_IF;")
-    w("")
-    w("        tFVTLeakDecayTimer(IN := TRUE, PT := T#30S);")
-    w("        IF tFVTLeakDecayTimer.Q THEN")
-    w("            tFVTLeakDecayTimer(IN := FALSE);")
-    w("            rFVT_PressureDecayRate_bar_min := (rFVT_TestInitialPress_bar - rVotedGasRailPress_bar) * 2.0;")
-    w("            IF rFVT_PressureDecayRate_bar_min < 0.25 THEN")
-    w("                (* Leak test passed successfully *)")
-    w("                iFSM_State := 50; (* Proceed to 300-bar hydraulic pressurization *)")
-    w("            ELSE")
-    w("                (* Leak detected in Fuel Valve Train block-and-bleed seat *)")
-    w("                iFSM_State := 90; (* Abort to gas trip fallback *)")
-    w("            END_IF;")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped OR bManualGasTripCommand THEN")
-    w("            tFVTLeakDecayTimer(IN := FALSE);")
-    w("            iFSM_State := 90;")
-    w("        END_IF;")
-    w("")
-    w("    50: (* GAS_RAIL_300BAR_HYDRAULIC_PRESSURIZE *)")
-    w("        rMGOMainFuelIndex_Pct := vecU_Control[2] * 100.0;")
-    w("        bGasVentBleedValve_CMD := FALSE;")
-    w("        bGasMasterBlockValve1_CMD := TRUE;")
-    w("        bGasMasterBlockValve2_CMD := TRUE;")
-    w("")
-    w("        (* Controlled pressure ramp up to 300 bar over 20 seconds *)")
-    w("        tGasRailPressRampTimer(IN := TRUE, PT := T#20S);")
-    w("        rGasInjectionRailPressureSetpoint_bar := 15.0 * (TIME_TO_REAL(tGasRailPressRampTimer.ET) / 1000.0);")
-    w("        IF rGasInjectionRailPressureSetpoint_bar > 300.0 THEN")
-    w("            rGasInjectionRailPressureSetpoint_bar := 300.0;")
-    w("        END_IF;")
-    w("")
-    w("        IF tGasRailPressRampTimer.Q AND (rVotedGasRailPress_bar >= 290.0) THEN")
-    w("            tGasRailPressRampTimer(IN := FALSE);")
-    w("            iFSM_State := 60; (* Initiate bumpless diesel-to-LNG transition *)")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped OR bManualGasTripCommand OR (rVotedAnnularLEL_Pct >= c_rAnnularLEL_HighHigh) THEN")
-    w("            tGasRailPressRampTimer(IN := FALSE);")
-    w("            iFSM_State := 90;")
-    w("        END_IF;")
-    w("")
-    w("    60: (* BUMPLESS_DIESEL_TO_LNG_TRANSITION *)")
-    w("        bBumplessTransferInProgress := TRUE;")
-    w("        bGasModeActive := TRUE;")
-    w("        rGasInjectionRailPressureSetpoint_bar := 300.0;")
-    w("        bGasMasterBlockValve1_CMD := TRUE;")
-    w("        bGasMasterBlockValve2_CMD := TRUE;")
-    w("        bGasVentBleedValve_CMD := FALSE;")
-    w("")
-    w("        (* Ramp LNG substitution ratio smoothly from 0% to target 95% over 40 seconds *)")
-    w("        tBumplessTransferTimer(IN := TRUE, PT := T#40S);")
-    w("        rTransferProgressFraction := TIME_TO_REAL(tBumplessTransferTimer.ET) / 40000.0;")
-    w("        IF rTransferProgressFraction > 1.0 THEN rTransferProgressFraction := 1.0; END_IF;")
-    w("")
-    w("        (* Coordinate MGO pilot and main rack: pilot stays active at 1.5% energy, main rack diminishes *)")
-    w("        rMGOPilotFuelIndex_Pct := 1.50;")
-    w("        rMGOMainFuelIndex_Pct := (1.0 - rTransferProgressFraction) * (vecU_Control[2] * 100.0);")
-    w("")
-    w("        IF tBumplessTransferTimer.Q THEN")
-    w("            tBumplessTransferTimer(IN := FALSE);")
-    w("            bBumplessTransferInProgress := FALSE;")
-    w("            iFSM_State := 70; (* Transition complete - Steady Dual-Fuel Cruise *)")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped OR bManualGasTripCommand OR (rVotedGasRailPress_bar < c_rGasRailPress_LL) THEN")
-    w("            tBumplessTransferTimer(IN := FALSE);")
-    w("            iFSM_State := 90; (* Fallback immediately *)")
-    w("        END_IF;")
-    w("")
-    w("    70: (* HIGH_EFFICIENCY_DUAL_FUEL_CRUISE *)")
-    w("        bGasModeActive := TRUE;")
-    w("        bDieselFallbackActive := FALSE;")
-    w("        bBumplessTransferInProgress := FALSE;")
-    w("        rGasInjectionRailPressureSetpoint_bar := 300.0;")
-    w("        bGasMasterBlockValve1_CMD := TRUE;")
-    w("        bGasMasterBlockValve2_CMD := TRUE;")
-    w("        bGasVentBleedValve_CMD := FALSE;")
-    w("")
-    w("        (* Normal dual fuel injection: pilot MGO active, gas injection modulated by MPC *)")
-    w("        rMGOPilotFuelIndex_Pct := 1.50;")
-    w("        rMGOMainFuelIndex_Pct := vecU_Control[2] * 5.0; (* Residual diesel trim *)")
-    w("")
-    w("        (* Monitor for rough sea-state conditions *)")
-    w("        IF (rSeaStateTorqueDisturbance_kNm < -1500.0) OR (rPropellerRacingFactor > 3.0) THEN")
-    w("            iFSM_State := 80; (* Rough seas pitch and load limiting *)")
-    w("        END_IF;")
-    w("        (* Check for any gas trip condition *)")
-    w("        IF bEmergencyShutdownTripped OR bManualGasTripCommand OR (rVotedGasRailPress_bar < c_rGasRailPress_LL) OR")
-    w("           (rVotedAnnularLEL_Pct >= c_rAnnularLEL_HighHigh) OR NOT bGasModePermissive THEN")
-    w("            iFSM_State := 90; (* Instant gas trip fallback *)")
-    w("        END_IF;")
-    w("")
-    w("    80: (* ROUGH_SEAS_PROPELLER_PITCH_LIMIT *)")
-    w("        bGasModeActive := TRUE;")
-    w("        rGasInjectionRailPressureSetpoint_bar := 290.0;")
-    w("        bGasMasterBlockValve1_CMD := TRUE;")
-    w("        bGasMasterBlockValve2_CMD := TRUE;")
-    w("        bGasVentBleedValve_CMD := FALSE;")
-    w("")
-    w("        (* In rough seas: de-rate LNG substitution to 60%, increase MGO to 40% to prevent misfire *)")
-    w("        rMGOPilotFuelIndex_Pct := 2.50;")
-    w("        rMGOMainFuelIndex_Pct := vecU_Control[2] * 40.0;")
-    w("")
-    w("        tRoughSeaDebounceTimer(IN := (rSeaStateTorqueDisturbance_kNm > -800.0) AND (rPropellerRacingFactor < 1.5), PT := T#60S);")
-    w("        IF tRoughSeaDebounceTimer.Q THEN")
-    w("            tRoughSeaDebounceTimer(IN := FALSE);")
-    w("            iFSM_State := 70; (* Return to optimal dual fuel cruise *)")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped OR bManualGasTripCommand OR (rVotedGasRailPress_bar < c_rGasRailPress_LL) OR")
-    w("           (rVotedAnnularLEL_Pct >= c_rAnnularLEL_HighHigh) THEN")
-    w("            tRoughSeaDebounceTimer(IN := FALSE);")
-    w("            iFSM_State := 90;")
-    w("        END_IF;")
-    w("")
-    w("    90: (* GAS_TRIP_FAILSAFE_DIESEL_FALLBACK *)")
-    w("        (* FASTEST POSSIBLE CUTOFF: Within <1 revolution (15 ms), cut gas injection and slam diesel rack *)")
-    w("        bGasModeActive := FALSE;")
-    w("        bDieselFallbackActive := TRUE;")
-    w("        bBumplessTransferInProgress := TRUE;")
-    w("        bGasMasterBlockValve1_CMD := FALSE; (* Snap shut XV-01 *)")
-    w("        bGasMasterBlockValve2_CMD := FALSE; (* Snap shut XV-02 *)")
-    w("        bGasVentBleedValve_CMD := TRUE;   (* Rapidly vent trapped gas to mast XV-03 *)")
-    w("        rGasInjectionRailPressureSetpoint_bar := 0.0;")
-    w("        rGasBoosterHydraulicPumpDispl_Pct := 0.0;")
-    w("")
-    w("        (* Instantly transfer 100% of engine power demand to Marine Gas Oil main injectors *)")
-    w("        rMGOPilotFuelIndex_Pct := 0.0;")
-    w("        rMGOMainFuelIndex_Pct := 100.0 * (rEngineSpeedSetpoint_RPM / 80.0);")
-    w("        FOR cylIdx := 1 TO 12 DO")
-    w("            arrCylinderGasInjPulseWidth_ms[cylIdx] := 0.0;")
-    w("        END_FOR;")
-    w("")
-    w("        (* Transition to post-trip purge *)")
-    w("        iFSM_State := 100;")
-    w("")
-    w("    100: (* POST_TRIP_N2_VENT_AND_PURGE *)")
-    w("        bGasModeActive := FALSE;")
-    w("        bDieselFallbackActive := TRUE;")
-    w("        bBumplessTransferInProgress := FALSE;")
-    w("        (* Engine continues cruising securely on 100% MGO diesel *)")
-    w("        rMGOMainFuelIndex_Pct := vecU_Control[2] * 100.0;")
-    w("        bGasMasterBlockValve1_CMD := FALSE;")
-    w("        bGasMasterBlockValve2_CMD := FALSE;")
-    w("        bGasVentBleedValve_CMD := TRUE;")
-    w("        bN2InertPurgeValve_CMD := TRUE; (* Flush line with nitrogen *)")
-    w("        bN2VentValve_CMD := TRUE;")
-    w("")
-    w("        tPostTripVentPurgeTimer(IN := TRUE, PT := T#90S);")
-    w("        IF tPostTripVentPurgeTimer.Q THEN")
-    w("            tPostTripVentPurgeTimer(IN := FALSE);")
-    w("            bN2InertPurgeValve_CMD := FALSE;")
-    w("            bN2VentValve_CMD := FALSE;")
-    w("            iFSM_State := 20; (* Return to steady MGO Cruising Propulsion *)")
-    w("        END_IF;")
-    w("        IF bEmergencyShutdownTripped THEN")
-    w("            tPostTripVentPurgeTimer(IN := FALSE);")
-    w("            iFSM_State := 110;")
-    w("        END_IF;")
-    w("")
-    w("    110: (* EMERGENCY_SHUTDOWN_COOLDOWN *)")
-    w("        bGasModeActive := FALSE;")
-    w("        bDieselFallbackActive := FALSE;")
-    w("        bEmergencyShutdownTripped := TRUE;")
-    w("        bGasMasterBlockValve1_CMD := FALSE;")
-    w("        bGasMasterBlockValve2_CMD := FALSE;")
-    w("        bGasVentBleedValve_CMD := TRUE;")
-    w("        bN2InertPurgeValve_CMD := TRUE;")
-    w("        bN2VentValve_CMD := TRUE;")
-    w("        rMGOPilotFuelIndex_Pct := 0.0;")
-    w("        rMGOMainFuelIndex_Pct := 0.0;")
-    w("        rGasInjectionRailPressureSetpoint_bar := 0.0;")
-    w("        rGasBoosterHydraulicPumpDispl_Pct := 0.0;")
-    w("        rCryoCompressorSpeedDemand_RPM := 0.0;")
-    w("        FOR cylIdx := 1 TO 12 DO")
-    w("            arrCylinderGasInjPulseWidth_ms[cylIdx] := 0.0;")
-    w("            arrCylinderMGOInjPulseWidth_ms[cylIdx] := 0.0;")
-    w("        END_FOR;")
-    w("")
-    w("        tEmergencyCooldownTimer(IN := TRUE, PT := T#600S);")
-    w("        IF bAlarmReset AND NOT bEmergencyStopTrip THEN")
-    w("            tEmergencyCooldownTimer(IN := FALSE);")
-    w("            bEmergencyShutdownTripped := FALSE;")
-    w("            iFSM_State := 0; (* Reset to Standby *)")
-    w("        END_IF;")
-    w("")
-    w("ELSE")
-    w("    iFSM_State := 110; (* Default to fail-safe ESD *)")
-    w("END_CASE;")
-    w("")
-    w("iCurrentEngineFSMState := iFSM_State;")
-    w("")
-    w("(* ==================================================================================================== *)")
-    w("(*  PHASE 6: ISA-18.2 ALARMS, KNOCK TRIMMING, & 32-BIT DIAGNOSTIC WORD BIT-PACKING                      *)")
-    w("(* ==================================================================================================== *)")
-    w("")
-    w("(* Reset temporary alarm accumulators for this scan *)")
-    w("dwISA_AlarmWord_HighHigh := 16#00000000;")
-    w("dwISA_AlarmWord_High := 16#00000000;")
-    w("dwISA_AlarmWord_Low := 16#00000000;")
-    w("dwISA_AlarmWord_LowLow := 16#00000000;")
-    w("dwTMR_DiscrepancyStatusWord := 16#00000000;")
-    w("dwEngineSafetyStatusWord := 16#00000000;")
-    w("")
-    w("(* --- 6.1: ISA-18.2 Priority 1 Critical Trips (High-High) --- *)")
-    w("IF rVotedAnnularLEL_Pct >= c_rAnnularLEL_HighHigh THEN")
-    w("    dwISA_AlarmWord_HighHigh := dwISA_AlarmWord_HighHigh OR 16#00000001; (* Bit 0: Annular gas leak HH *)")
-    w("END_IF;")
-    w("IF rVotedGasRailPress_bar >= c_rGasRailPress_HH THEN")
-    w("    dwISA_AlarmWord_HighHigh := dwISA_AlarmWord_HighHigh OR 16#00000002; (* Bit 1: Gas rail pressure HH *)")
-    w("END_IF;")
-    w("IF rCrankcaseOilMistDensity_mgm3 >= c_rOilMist_HH THEN")
-    w("    dwISA_AlarmWord_HighHigh := dwISA_AlarmWord_HighHigh OR 16#00000004; (* Bit 2: Crankcase oil mist HH *)")
-    w("    bEmergencyShutdownTripped := TRUE;")
-    w("END_IF;")
-    w("IF rTurboVibrationRMS_mms >= c_rTurboVib_HH THEN")
-    w("    dwISA_AlarmWord_HighHigh := dwISA_AlarmWord_HighHigh OR 16#00000008; (* Bit 3: Turbocharger vibration HH *)")
-    w("END_IF;")
-    w("IF rScavengeBoxTemp_degC >= c_rScavengeFire_HH THEN")
-    w("    dwISA_AlarmWord_HighHigh := dwISA_AlarmWord_HighHigh OR 16#00000010; (* Bit 4: Scavenge box fire HH *)")
-    w("    bEmergencyShutdownTripped := TRUE;")
-    w("END_IF;")
-    w("IF NOT bEmergencyStopTrip THEN")
-    w("    dwISA_AlarmWord_HighHigh := dwISA_AlarmWord_HighHigh OR 16#00000020; (* Bit 5: Hardwired E-Stop open *)")
-    w("    bEmergencyShutdownTripped := TRUE;")
-    w("END_IF;")
-    w("")
-    w("(* --- 6.2: ISA-18.2 Priority 2 Warnings (High) --- *)")
-    w("IF rVotedAnnularLEL_Pct >= c_rAnnularLEL_High THEN")
-    w("    dwISA_AlarmWord_High := dwISA_AlarmWord_High OR 16#00000001; (* Bit 0: Annular gas leak High *)")
-    w("END_IF;")
-    w("IF rVotedGasRailPress_bar >= c_rGasRailPress_H THEN")
-    w("    dwISA_AlarmWord_High := dwISA_AlarmWord_High OR 16#00000002; (* Bit 1: Gas rail pressure High *)")
-    w("END_IF;")
-    w("IF rCrankcaseOilMistDensity_mgm3 >= c_rOilMist_H THEN")
-    w("    dwISA_AlarmWord_High := dwISA_AlarmWord_High OR 16#00000004; (* Bit 2: Crankcase oil mist High *)")
-    w("END_IF;")
-    w("IF rTurboVibrationRMS_mms >= c_rTurboVib_H THEN")
-    w("    dwISA_AlarmWord_High := dwISA_AlarmWord_High OR 16#00000008; (* Bit 3: Turbocharger vibration High *)")
-    w("END_IF;")
-    w("IF rScavengeBoxTemp_degC >= c_rScavengeFire_H THEN")
-    w("    dwISA_AlarmWord_High := dwISA_AlarmWord_High OR 16#00000010; (* Bit 4: Scavenge box temp High *)")
-    w("END_IF;")
-    w("IF rCryoBOGSubcoolerOutletTemp_degC >= c_rBOGSubcoolerTemp_H THEN")
-    w("    dwISA_AlarmWord_High := dwISA_AlarmWord_High OR 16#00000020; (* Bit 5: BOG subcooler outlet High *)")
-    w("END_IF;")
-    w("IF rExhaustGasTurbineInletTemp_degC >= c_rExhTemp_H THEN")
-    w("    dwISA_AlarmWord_High := dwISA_AlarmWord_High OR 16#00000040; (* Bit 6: Exhaust turbine inlet temp High *)")
-    w("END_IF;")
-    w("")
-    w("(* --- 6.3: ISA-18.2 Priority 3 Advisory (Low) --- *)")
-    w("IF rVotedGasRailPress_bar <= c_rGasRailPress_L THEN")
-    w("    dwISA_AlarmWord_Low := dwISA_AlarmWord_Low OR 16#00000001; (* Bit 0: Gas rail pressure Low *)")
-    w("END_IF;")
-    w("IF rVotedBearingPress_bar <= c_rBearingPress_L THEN")
-    w("    dwISA_AlarmWord_Low := dwISA_AlarmWord_Low OR 16#00000002; (* Bit 1: Main bearing lube oil Low *)")
-    w("END_IF;")
-    w("IF rScavengeAirPressure_bar <= 2.20 THEN")
-    w("    dwISA_AlarmWord_Low := dwISA_AlarmWord_Low OR 16#00000004; (* Bit 2: Scavenge air pressure Low *)")
-    w("END_IF;")
-    w("IF rN2SupplyPressure_bar <= 7.00 THEN")
-    w("    dwISA_AlarmWord_Low := dwISA_AlarmWord_Low OR 16#00000008; (* Bit 3: Nitrogen supply pressure Low *)")
-    w("END_IF;")
-    w("")
-    w("(* --- 6.4: ISA-18.2 Priority 1 Shutdown Trips (Low-Low) --- *)")
-    w("IF rVotedGasRailPress_bar <= c_rGasRailPress_LL AND (iFSM_State >= 60 AND iFSM_State <= 80) THEN")
-    w("    dwISA_AlarmWord_LowLow := dwISA_AlarmWord_LowLow OR 16#00000001; (* Bit 0: Gas rail pressure LL trip *)")
-    w("END_IF;")
-    w("IF rVotedBearingPress_bar <= c_rBearingPress_LL THEN")
-    w("    dwISA_AlarmWord_LowLow := dwISA_AlarmWord_LowLow OR 16#00000002; (* Bit 1: Main bearing lube oil LL stop *)")
-    w("    bEmergencyShutdownTripped := TRUE;")
-    w("END_IF;")
-    w("")
-    w("(* --- 6.5: TMR Discrepancy Status Word Packing --- *)")
-    w("IF tAnnularLELDiscrepancyTimer.Q THEN")
-    w("    dwTMR_DiscrepancyStatusWord := dwTMR_DiscrepancyStatusWord OR 16#00000001; (* Bit 0: Annular LEL discrepancy *)")
-    w("END_IF;")
-    w("IF tGasRailDiscrepancyTimer.Q THEN")
-    w("    dwTMR_DiscrepancyStatusWord := dwTMR_DiscrepancyStatusWord OR 16#00000002; (* Bit 1: Gas rail press discrepancy *)")
-    w("END_IF;")
-    w("IF tBearingPressDiscrepancyTimer.Q THEN")
-    w("    dwTMR_DiscrepancyStatusWord := dwTMR_DiscrepancyStatusWord OR 16#00000004; (* Bit 2: Bearing press discrepancy *)")
-    w("END_IF;")
-    w("FOR cylIdx := 1 TO 12 DO")
-    w("    IF arrCylDiscrepancyTimers[cylIdx].Q THEN")
-    w("        dwTMR_DiscrepancyStatusWord := dwTMR_DiscrepancyStatusWord OR SHL(16#00000001, (cylIdx + 2));")
-    w("    END_IF;")
-    w("END_FOR;")
-    w("")
-    w("(* --- 6.6: Master Engine Safety & Hardware Status Word Packing --- *)")
-    w("IF bEnableMasterControl THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000001; END_IF; (* Bit 0 *)")
-    w("IF rMeasuredShaftRPM > 15.0 THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000002; END_IF; (* Bit 1: Running *)")
-    w("IF bGasModeActive THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000004; END_IF; (* Bit 2: Gas Mode *)")
-    w("IF bDieselFallbackActive THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000008; END_IF; (* Bit 3: Fallback *)")
-    w("IF bBumplessTransferInProgress THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000010; END_IF; (* Bit 4: Transfer *)")
-    w("IF bGasMasterBlockValve1_CMD AND bGasMasterBlockValve2_CMD THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000020; END_IF; (* Bit 5: FVT Open *)")
-    w("IF bGasVentBleedValve_CMD THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000040; END_IF; (* Bit 6: Bleed Open *)")
-    w("IF bN2InertPurgeValve_CMD THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000080; END_IF; (* Bit 7: N2 Active *)")
-    w("IF bAnnularVentFanHighSpeed_CMD THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000100; END_IF; (* Bit 8: Fan Boost *)")
-    w("IF bEmergencyShutdownTripped THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000200; END_IF; (* Bit 9: ESD Tripped *)")
-    w("IF iFSM_State = 80 THEN dwEngineSafetyStatusWord := dwEngineSafetyStatusWord OR 16#00000400; END_IF; (* Bit 10: Rough Sea Active *)")
-    w("")
-    w("(* --- 6.7: Final Actuator Output Mapping & Pulse Width Modulations --- *)")
-    w("rEngineSpeedActual_RPM := (0.90 * rEngineSpeedActual_RPM) + (0.10 * rMeasuredShaftRPM);")
-    w("rEngineTotalPower_MW := (2.0 * 3.14159265 * (rEngineSpeedActual_RPM / 60.0) * (vecU_Control[1] * 4200.0 + vecU_Control[2] * 4500.0)) / 1000.0;")
-    w("IF rEngineTotalPower_MW > 75.0 THEN rEngineTotalPower_MW := 75.0; END_IF;")
-    w("rEngineBMEP_bar := (rEngineTotalPower_MW * 1000.0 * 120.0) / (12.0 * 1.85 * (rEngineSpeedActual_RPM / 60.0) * 100.0);")
-    w("IF rEngineBMEP_bar < 0.0 THEN rEngineBMEP_bar := 0.0; ELSIF rEngineBMEP_bar > 24.5 THEN rEngineBMEP_bar := 24.5; END_IF;")
-    w("")
-    w("(* Map cylinder pulse widths incorporating individual knock trims *)")
-    w("FOR cylIdx := 1 TO 12 DO")
-    w("    IF bGasModeActive AND NOT arrCylinderGasCutoffActive[cylIdx] THEN")
-    w("        arrCylinderGasInjPulseWidth_ms[cylIdx] := (vecU_Control[1] * 22.50) * arrCylinderGasTrimFactor[cylIdx];")
-    w("        arrCylinderGasInjTiming_degCA[cylIdx] := 5.00 + arrCylinderTimingRetard_degCA[cylIdx];")
-    w("    ELSE")
-    w("        arrCylinderGasInjPulseWidth_ms[cylIdx] := 0.00;")
-    w("        arrCylinderGasInjTiming_degCA[cylIdx] := 0.00;")
-    w("    END_IF;")
-    w("")
-    w("    (* MGO pilot or main diesel pulse width *)")
-    w("    IF bGasModeActive THEN")
-    w("        IF arrCylinderGasCutoffActive[cylIdx] THEN")
-    w("            (* Cylinder knock fallback: inject 100% MGO into this single knocking cylinder *)")
-    w("            arrCylinderMGOInjPulseWidth_ms[cylIdx] := 18.50 * (rEngineSpeedSetpoint_RPM / 80.0);")
-    w("        ELSE")
-    w("            (* Normal micro-pilot MGO injection *)")
-    w("            arrCylinderMGOInjPulseWidth_ms[cylIdx] := 0.75 + (rMGOPilotFuelIndex_Pct * 0.40);")
-    w("        END_IF;")
-    w("    ELSE")
-    w("        (* 100% Diesel operation *)")
-    w("        arrCylinderMGOInjPulseWidth_ms[cylIdx] := (rMGOMainFuelIndex_Pct / 100.0) * 19.50;")
-    w("    END_IF;")
-    w("END_FOR;")
-    w("")
-    w("(* Specific fuel oil consumption calculation [g/kWh] *)")
-    w("IF rEngineTotalPower_MW > 2.0 THEN")
-    w("    rTotalFuelMassFlow_kg_h := (vecU_Control[1] * 7800.0) + (vecU_Control[2] * 8900.0);")
-    w("    rSpecificFuelConsumption_gkWh := (rTotalFuelMassFlow_kg_h * 1000.0) / (rEngineTotalPower_MW * 1000.0);")
-    w("ELSE")
-    w("    rSpecificFuelConsumption_gkWh := 0.0;")
-    w("END_IF;")
-    w("")
-    w("bCriticalSafetyInterlockOK := (NOT bEmergencyShutdownTripped) AND (rVotedAnnularLEL_Pct < c_rAnnularLEL_HighHigh) AND")
-    w("                              (rVotedBearingPress_bar >= c_rBearingPress_LL) AND (rCrankcaseOilMistDensity_mgm3 < c_rOilMist_HH);")
-    w("")
-    w("END_FUNCTION_BLOCK")
+    # -------------------------------------------------------------------------
+    # HEADER AND SPECIFICATION
+    # -------------------------------------------------------------------------
+    header = """FUNCTION_BLOCK FB_Mechanical_HeavyPress_ServoDieCushion_TonnageSync
+(*
+====================================================================================================
+LUMINA CYBER-PHYSICAL SYSTEMS & ADVANCED INDUSTRIAL AUTOMATION RESEARCH ARCHITECTURE
+PROGRAMMABLE LOGIC CONTROLLER SYNTHETIC CORPUS — HIGH INTEGRITY INDUSTRIAL STAMPING
+----------------------------------------------------------------------------------------------------
+SECTOR          : Mechanical Engineering & Heavy Machinery
+DOMAIN          : 2,500-Metric-Ton (25,000 kN) Automotive Body-in-White Servo-Mechanical Stamping Press
+APPLICATION     : Dynamic 4-Cylinder Hydraulic Die Cushion & Real-Time Eccentric Load Balancing
+SYSTEM PLATFORM : Siemens Simatic S7-1500F / S120 Motion Control / Moog D661 High-Response Servovalves
+COMPLIANCE      : IEC 61131-3 3rd Ed., ISO 13849-1 Cat 4 / PL e, ANSI B11.1, ISA-18.2, PackML (ISA-TR88)
+====================================================================================================
+SYSTEM ARCHITECTURAL DESCRIPTION:
+This Function Block executes high-performance cyber-physical control for a 2,500-ton servo press
+forming Class-A surface automotive structural sheet metal components (e.g., deep-drawn SUV side
+aprons, floor side members, and door ring reinforcements). During high-speed drawing, asymmetric blank
+geometry and differential metal draw-in induce severe off-center eccentric loading. Unchecked eccentric
+forces cause severe slide angular tilt (pitch and roll), leading to die binding, galling, sheet metal
+wrinkling/tearing, and structural fatigue on upright tie rods.
 
-    return "\n".join(lines)
+This controller integrates:
+1. Triple Modular Redundant (2oo3) TMR Sensor Voting with 50 ms discrepancy timers across:
+   - Front-Left (FL) Cushion Hydraulic Cylinder Pressure (Transducers A, B, C)
+   - Front-Right (FR) Cushion Hydraulic Cylinder Pressure (Transducers A, B, C)
+   - Rear-Left (RL) Cushion Hydraulic Cylinder Pressure (Transducers A, B, C)
+   - Rear-Right (RR) Cushion Hydraulic Cylinder Pressure (Transducers A, B, C)
+   - Press Upright Main Tonnage Load Cells (Transducers A, B, C)
+   - Discrepancy accumulation, bumpless sensor isolation, and safe degraded dual-channel operation.
+
+2. First-Principles Cyber-Physical Discrete State-Space Model:
+   - 4x4 state-space matrices A, B, C, D modeling hydraulic compressibility (bulk modulus beta = 1.6 GPa),
+     manifold transmission acoustic delay, and cylinder-to-bed structural elasticity.
+   - Real-time estimation of states x[k+1] = A * x[k] + B * u[k] and output mappings y[k] = C * x[k] + D * u[k].
+   - Dynamic eccentric load tilt angle observer computing pitch (theta_pitch) and roll (theta_roll)
+     angular moments in milliradians [mrad] based on multi-axis moment arm kinematics.
+   - Pressure-dependent effective bulk modulus beta_eff(P) modeling fluid aeration effects.
+   - Chamber volume kinematics V_i(s) accounting for dynamic stroke variation.
+   - First-principles valve orifice fluid dynamics and upright tie rod stress-strain monitoring.
+
+3. Receding-Horizon Model Predictive Control (MPC) with Projected Gradient Descent (PGD):
+   - 10-step prediction horizon (N=10) optimizing 4-channel servo valve spool flow commands.
+   - Cost function minimizing tracking error J_state, actuator effort J_act, and valve slew rate J_slew.
+   - 3-pass Projected Gradient Descent (PGD) with physical valve saturation [0..100%] and slew rate limits.
+   - Dynamic feedforward eccentric tilt counter-torque decoupling.
+
+4. 14-Stage PackML Deterministic Finite State Machine:
+   - State 10 : STATE_TDC_HOLD                 - Press Slide stationary at Top Dead Center (0 deg crank angle)
+   - State 12 : STATE_SAFETY_INTERLOCK_VERIFY  - Verification of light curtains, die blocks, accumulator pressure
+   - State 15 : STATE_PRE_ACCELERATION_SYNC    - Downward dynamic pre-acceleration of cushion prior to punch impact
+   - State 20 : STATE_RAPID_APPROACH           - High-speed 5th-order jerk-limited slide descent (up to 400 mm/s)
+   - State 25 : STATE_DIE_ENGAGEMENT_TOUCH     - Soft-touch impact velocity matching (< 15 mm/s relative velocity)
+   - State 30 : STATE_TONNAGE_FORMING          - Deep drawing with real-time eccentric tilt balancing (up to 25,000 kN)
+   - State 35 : STATE_BDC_BOTTOM_DEAD_CENTER   - Coining dwell at Bottom Dead Center (180 deg crank angle)
+   - State 40 : STATE_DECOMPRESSION_RELIEF     - Controlled 4-cylinder decompression from 280 bar to 15 bar in 25 ms
+   - State 45 : STATE_CUSHION_HOLD_POSITION    - Locking cushion at bottom dead travel during initial slide ascent
+   - State 50 : STATE_CONTROLLED_STRIP         - Controlled cushion ascent stripping drawn part from lower binder ring
+   - State 55 : STATE_PART_LIFT_EJECTION       - Auxiliary ejector pin extension presenting part to transfer robot
+   - State 60 : STATE_RETURN_ASCENT            - Rapid slide return stroke accelerating upward to TDC
+   - State 65 : STATE_CYCLE_DECELERATION_STOP  - Regenerative servo deceleration smoothly halting slide at TDC
+   - State 99 : STATE_EMERGENCY_FAULT_HOLD     - Safety lock de-energizing proportional valves and locking drop-gates
+
+5. ISA-18.2 Multi-Tiered Alarm Hierarchy & 32-Bit Bit-Packed Words:
+   - High-High (HH), High (H), Low (L), Low-Low (LL) limit evaluations with deadband hysteresis (5.0 bar / 20.0 kN).
+   - Bit-packed status, alarm, and TMR discrepancy words for deterministic Profinet/EtherCAT SCADA polling.
+====================================================================================================
+*)"""
+    parts.append(header)
+
+    # -------------------------------------------------------------------------
+    # VAR_INPUT
+    # -------------------------------------------------------------------------
+    var_input = """VAR_INPUT
+    (* Master Execution and Automation Interlocks *)
+    bEnable                             : BOOL;     (* Master Function Block execution enable [bool] *)
+    bSafetyGateClosed                   : BOOL;     (* Perimeter safety enclosure interlock healthy [bool] *)
+    bEmergencyStopOk                    : BOOL;     (* Dual-channel hardware E-stop circuit healthy [bool] *)
+    bAutoCycleStart                     : BOOL;     (* Continuous automated production cycle trigger [bool] *)
+    bCycleStepAck                       : BOOL;     (* Operator manual step acknowledge pulse [bool] *)
+    bManualJogForward                   : BOOL;     (* Manual mode slide downward crawl command [bool] *)
+    bManualJogReverse                   : BOOL;     (* Manual mode slide upward crawl command [bool] *)
+    bResetAlarms                        : BOOL;     (* Master fault reset and alarm unlatch command [bool] *)
+
+    (* Main Servo-Mechanical Press Kinematics Feedback *)
+    rSlidePosition_Actual_mm            : LREAL;    (* Absolute linear position of press slide [mm] *)
+    rSlideVelocity_Actual_mms           : LREAL;    (* Instantaneous linear velocity of press slide [mm/s] *)
+    rEccentricCrankAngle_Deg            : LREAL;    (* Main eccentric bull gear resolver angle [deg] *)
+    rEccentricCrankSpeed_RPM            : LREAL;    (* Main eccentric bull gear rotational speed [rpm] *)
+    rMainServoMotor_Torque_Nm           : LREAL;    (* Summed torque output from twin S120 servo motors [Nm] *)
+    rMainServoMotor_Power_kW            : LREAL;    (* Active electrical drive power consumption [kW] *)
+
+    (* Front-Left (FL) Cushion Cylinder Redundant Pressure Transducers [bar] *)
+    rCushionCyl_FL_Press_TransA_Bar     : LREAL;    (* FL cushion cylinder pressure sensor Channel A [bar] *)
+    rCushionCyl_FL_Press_TransB_Bar     : LREAL;    (* FL cushion cylinder pressure sensor Channel B [bar] *)
+    rCushionCyl_FL_Press_TransC_Bar     : LREAL;    (* FL cushion cylinder pressure sensor Channel C [bar] *)
+
+    (* Front-Right (FR) Cushion Cylinder Redundant Pressure Transducers [bar] *)
+    rCushionCyl_FR_Press_TransA_Bar     : LREAL;    (* FR cushion cylinder pressure sensor Channel A [bar] *)
+    rCushionCyl_FR_Press_TransB_Bar     : LREAL;    (* FR cushion cylinder pressure sensor Channel B [bar] *)
+    rCushionCyl_FR_Press_TransC_Bar     : LREAL;    (* FR cushion cylinder pressure sensor Channel C [bar] *)
+
+    (* Rear-Left (RL) Cushion Cylinder Redundant Pressure Transducers [bar] *)
+    rCushionCyl_RL_Press_TransA_Bar     : LREAL;    (* RL cushion cylinder pressure sensor Channel A [bar] *)
+    rCushionCyl_RL_Press_TransB_Bar     : LREAL;    (* RL cushion cylinder pressure sensor Channel B [bar] *)
+    rCushionCyl_RL_Press_TransC_Bar     : LREAL;    (* RL cushion cylinder pressure sensor Channel C [bar] *)
+
+    (* Rear-Right (RR) Cushion Cylinder Redundant Pressure Transducers [bar] *)
+    rCushionCyl_RR_Press_TransA_Bar     : LREAL;    (* RR cushion cylinder pressure sensor Channel A [bar] *)
+    rCushionCyl_RR_Press_TransB_Bar     : LREAL;    (* RR cushion cylinder pressure sensor Channel B [bar] *)
+    rCushionCyl_RR_Press_TransC_Bar     : LREAL;    (* RR cushion cylinder pressure sensor Channel C [bar] *)
+
+    (* Die Cushion 4-Corner Absolute Linear Encoders [mm] *)
+    rCushionPos_FL_mm                   : LREAL;    (* FL cylinder piston position encoder [mm] *)
+    rCushionPos_FR_mm                   : LREAL;    (* FR cylinder piston position encoder [mm] *)
+    rCushionPos_RL_mm                   : LREAL;    (* RL cylinder piston position encoder [mm] *)
+    rCushionPos_RR_mm                   : LREAL;    (* RR cylinder piston position encoder [mm] *)
+
+    (* Main Upright Column Strain Gauge Tonnage Transducers [kN] *)
+    rMainSlideTonnage_StrainA_kN        : LREAL;    (* Upright column piezoelectric strain sensor Channel A [kN] *)
+    rMainSlideTonnage_StrainB_kN        : LREAL;    (* Upright column piezoelectric strain sensor Channel B [kN] *)
+    rMainSlideTonnage_StrainC_kN        : LREAL;    (* Upright column piezoelectric strain sensor Channel C [kN] *)
+
+    (* Recipe Setpoints and Calibration Parameters *)
+    rTargetBlankHolderForce_kN          : LREAL;    (* Programmed aggregate blank holder holding force setpoint [kN] *)
+    rCushionPreAccelerationTravel_mm    : LREAL;    (* Cushion downward pre-stroke distance before impact [mm] *)
+    rDieProtection_LaserDistance_mm     : LREAL;    (* In-die laser sensor part nesting seating height [mm] *)
+    rHydraulicSupplyPressure_bar        : LREAL;    (* Main hydraulic accumulator line supply pressure [bar] *)
+    rHydraulicOilTemp_DegC              : LREAL;    (* Hydraulic reservoir bulk fluid temperature [deg C] *)
+    tScanCycleTime_ms                   : TIME;     (* Deterministic PLC task scan interval [ms] *)
+END_VAR"""
+    parts.append(var_input)
+
+    # -------------------------------------------------------------------------
+    # VAR_OUTPUT
+    # -------------------------------------------------------------------------
+    var_output = """VAR_OUTPUT
+    (* Operational State and Safety Status *)
+    bReadyForCycle                      : BOOL;     (* Press and cushion interlocks satisfied and ready to cycle [bool] *)
+    bCycleActive                        : BOOL;     (* Stamping press automatic cycle actively executing [bool] *)
+    bStrokeCompleted                    : BOOL;     (* Individual press stamping stroke successfully finished [bool] *)
+    bEmergencyStopTriggered             : BOOL;     (* Emergency stop safety circuit asserted by controller [bool] *)
+    iPressFSM_State                     : INT;      (* Active PackML press machine state integer identifier [enum] *)
+
+    (* Actuator Command Interfaces *)
+    rSlideVelocitySetpoint_pct          : LREAL;    (* Velocity speed reference to main S120 servo drives [%] *)
+    rSlideBrakeCommand_pct              : LREAL;    (* Proportional hydraulic holding brake command [%] *)
+    rServoValveCmd_FL_pct               : LREAL;    (* Moog servo valve flow command for Front-Left cylinder [%] *)
+    rServoValveCmd_FR_pct               : LREAL;    (* Moog servo valve flow command for Front-Right cylinder [%] *)
+    rServoValveCmd_RL_pct               : LREAL;    (* Moog servo valve flow command for Rear-Left cylinder [%] *)
+    rServoValveCmd_RR_pct               : LREAL;    (* Moog servo valve flow command for Rear-Right cylinder [%] *)
+
+    (* Cyber-Physical Observation and Tonnage Telemetry *)
+    rTotalVotedTonnage_kN               : LREAL;    (* 2oo3 TMR validated instantaneous main slide tonnage [kN] *)
+    rEccentricTilt_Pitch_mrad           : LREAL;    (* Observed front-to-back bed pitch angular tilt [mrad] *)
+    rEccentricTilt_Roll_mrad            : LREAL;    (* Observed left-to-right bed roll angular tilt [mrad] *)
+    rInstantaneousCushionForce_kN       : LREAL;    (* Summed dynamic holding force across all 4 cushion cylinders [kN] *)
+    rCushionMeanDisplacement_mm         : LREAL;    (* Average vertical position across 4 cushion cylinders [mm] *)
+
+    (* Structural Mechanics and Hydraulic Telemetry *)
+    rTieRodMeanStress_MPa               : LREAL;    (* Instantaneous tie rod tensile stress telemetry [MPa] *)
+    rTieRodMaxElongation_mm             : LREAL;    (* Instantaneous mechanical tie rod column stretch [mm] *)
+    rTotalThrottlePower_kW              : LREAL;    (* Total hydraulic heat generation rate [kW] *)
+    rCushionCockLevelPitch_mm           : LREAL;    (* 4-corner cushion physical pitch cocking error [mm] *)
+    rCushionCockLevelRoll_mm            : LREAL;    (* 4-corner cushion physical roll cocking error [mm] *)
+
+    (* Packed Diagnostics and ISA-18.2 Alarms *)
+    dwStatusWord                        : DWORD;    (* 32-bit packed binary operational status word [hex] *)
+    dwAlarmWord_HH                      : DWORD;    (* 32-bit packed critical High-High trip alarm word [hex] *)
+    dwAlarmWord_H                       : DWORD;    (* 32-bit packed warning High trip alarm word [hex] *)
+    dwAlarmWord_L                       : DWORD;    (* 32-bit packed warning Low trip alarm word [hex] *)
+    dwAlarmWord_LL                      : DWORD;    (* 32-bit packed critical Low-Low trip alarm word [hex] *)
+    dwTMR_DiscrepancyWord               : DWORD;    (* 32-bit packed TMR sensor voting discrepancy status word [hex] *)
+END_VAR"""
+    parts.append(var_output)
+
+    # -------------------------------------------------------------------------
+    # VAR
+    # -------------------------------------------------------------------------
+    var_internal = """VAR
+    (* Discrete State-Space Model 4x4 Matrices (A: 4x4, B: 4x4, C: 4x4, D: 4x4) *)
+    A_Matrix                            : ARRAY[0..3, 0..3] OF LREAL; (* State transition matrix [4x4] *)
+    B_Matrix                            : ARRAY[0..3, 0..3] OF LREAL; (* Control input coupling matrix [4x4] *)
+    C_Matrix                            : ARRAY[0..3, 0..3] OF LREAL; (* Output measurement matrix [4x4] *)
+    D_Matrix                            : ARRAY[0..3, 0..3] OF LREAL; (* Direct feedthrough matrix [4x4] *)
+
+    (* State and Input Vectors *)
+    x_State                             : ARRAY[0..3] OF LREAL; (* Current state: [P_FL, P_FR, P_RL, P_RR] [bar] *)
+    x_State_Next                        : ARRAY[0..3] OF LREAL; (* Propagated next state vector x[k+1] [bar] *)
+    u_Input                             : ARRAY[0..3] OF LREAL; (* Current control vector: [u_FL, u_FR, u_RL, u_RR] [%] *)
+    y_Output                            : ARRAY[0..3] OF LREAL; (* System output: [F_tot, M_pitch, M_roll, M_twist] *)
+
+    (* Receding-Horizon Model Predictive Control (MPC) Arrays and Parameters *)
+    N_HORIZON                           : INT := 10; (* MPC Prediction Horizon Steps (N >= 10) *)
+    MAX_PGD_ITER                        : INT := 3;  (* Number of Projected Gradient Descent optimization passes *)
+    rStepSize_Alpha                     : LREAL := 0.045; (* Gradient descent learning rate parameter *)
+    rMaxValveSlew_pct_per_ms            : LREAL := 2.50;  (* Maximum permissible valve spool slew rate [%/ms] *)
+
+    Q_Weight                            : ARRAY[0..3] OF LREAL; (* State tracking error penalty diagonal weights *)
+    R_Weight                            : ARRAY[0..3] OF LREAL; (* Actuator control effort penalty diagonal weights *)
+    P_Terminal                          : ARRAY[0..3] OF LREAL; (* Terminal state penalty diagonal weights *)
+    S_RateWeight                        : ARRAY[0..3] OF LREAL; (* Actuator rate-of-change penalty diagonal weights *)
+
+    u_MPC_Pred                          : ARRAY[0..9, 0..3] OF LREAL;  (* Predicted control moves over horizon [step, ch] *)
+    x_MPC_Pred                          : ARRAY[0..10, 0..3] OF LREAL; (* Predicted state trajectory over horizon [step, ch] *)
+    r_MPC_Ref                           : ARRAY[0..10, 0..3] OF LREAL; (* Reference setpoint trajectory over horizon [step, ch] *)
+    lambda_Costate                      : ARRAY[0..10, 0..3] OF LREAL; (* Backward adjoint costate vectors [step, ch] *)
+    u_Gradient                          : ARRAY[0..9, 0..3] OF LREAL;  (* Projected cost function gradient wrt input [step, ch] *)
+    u_Prev                              : ARRAY[0..3] OF LREAL;        (* Previous scan cycle valve command vector [%] *)
+    u_Cmd                               : ARRAY[0..3] OF LREAL;        (* Immediate commanded valve vector [%] *)
+
+    (* Mechanical and Hydraulic Press Physical Parameters *)
+    rPistonArea_cm2                     : LREAL := 314.159;  (* Effective hydraulic cylinder piston net bore area [cm2] *)
+    rCushionArm_X_m                     : LREAL := 1.250;    (* Distance from press center to cylinder axis X [m] *)
+    rCushionArm_Y_m                     : LREAL := 1.750;    (* Distance from press center to cylinder axis Y [m] *)
+    rBedStiffness_Pitch_kNm_per_mrad    : LREAL := 8500.0;   (* Structural bolster rotational stiffness in pitch [kNm/mrad] *)
+    rBedStiffness_Roll_kNm_per_mrad     : LREAL := 6200.0;   (* Structural bolster rotational stiffness in roll [kNm/mrad] *)
+    rHydraulicBulkModulus_GPa           : LREAL := 1.60;     (* Effective fluid compressibility bulk modulus [GPa] *)
+    rManifoldCrossCouplingGain          : LREAL := 0.035;    (* Hydraulic cross-coupling factor between adjacent channels *)
+
+    (* Fluid Dynamics and Tie Rod Structural Stress Analysis Variables *)
+    rFluidDensity_kg_m3                 : LREAL := 870.0;    (* Hydraulic mineral oil density at 40 deg C [kg/m3] *)
+    rValveDischargeCoeff                : LREAL := 0.620;    (* Sharp-edged servo valve orifice discharge coefficient *)
+    rMaxValveOrificeArea_mm2            : LREAL := 185.0;    (* Rated 100% spool open flow window area [mm2] *)
+    rModulusElasticitySteel_GPa         : LREAL := 210.0;    (* Young's modulus of high-tensile upright tie rod steel [GPa] *)
+    rTieRodDiameter_mm                  : LREAL := 320.0;    (* Forged tie rod outer diameter [mm] *)
+    rTieRodLength_mm                    : LREAL := 6500.0;   (* Active pre-stressed column length [mm] *)
+    rTieRodNominalStress_MPa            : LREAL;             (* Calculated tensile mechanical stress in press uprights [MPa] *)
+    rTieRodElongation_mm                : LREAL;             (* Real-time tie rod elastic stretch under peak tonnage [mm] *)
+    rInstantaneousValveFlow_FL_lpm      : LREAL;             (* Orifice volumetric fluid flow rate FL [L/min] *)
+    rInstantaneousValveFlow_FR_lpm      : LREAL;             (* Orifice volumetric fluid flow rate FR [L/min] *)
+    rInstantaneousValveFlow_RL_lpm      : LREAL;             (* Orifice volumetric fluid flow rate RL [L/min] *)
+    rInstantaneousValveFlow_RR_lpm      : LREAL;             (* Orifice volumetric fluid flow rate RR [L/min] *)
+    rThermalPowerDissipation_kW         : LREAL;             (* Hydraulic throttle friction heat generation rate [kW] *)
+
+    (* Effective Compressibility and Chamber Volume Dynamics *)
+    rDeadVolume_FL_liters               : LREAL := 12.50;    (* Trapped manifold and hose un-swept fluid volume FL [L] *)
+    rDeadVolume_FR_liters               : LREAL := 12.50;    (* Trapped manifold and hose un-swept fluid volume FR [L] *)
+    rDeadVolume_RL_liters               : LREAL := 12.50;    (* Trapped manifold and hose un-swept fluid volume RL [L] *)
+    rDeadVolume_RR_liters               : LREAL := 12.50;    (* Trapped manifold and hose un-swept fluid volume RR [L] *)
+    rTotalChamberVolume_FL_liters       : LREAL;             (* Dynamic instantaneous active volume FL [L] *)
+    rTotalChamberVolume_FR_liters       : LREAL;             (* Dynamic instantaneous active volume FR [L] *)
+    rTotalChamberVolume_RL_liters       : LREAL;             (* Dynamic instantaneous active volume RL [L] *)
+    rTotalChamberVolume_RR_liters       : LREAL;             (* Dynamic instantaneous active volume RR [L] *)
+    rEffectiveBulkModulus_FL_GPa        : LREAL;             (* Aeration-compensated fluid bulk modulus FL [GPa] *)
+    rEffectiveBulkModulus_FR_GPa        : LREAL;             (* Aeration-compensated fluid bulk modulus FR [GPa] *)
+    rEffectiveBulkModulus_RL_GPa        : LREAL;             (* Aeration-compensated fluid bulk modulus RL [GPa] *)
+    rEffectiveBulkModulus_RR_GPa        : LREAL;             (* Aeration-compensated fluid bulk modulus RR [GPa] *)
+    rAirFraction_pct                    : LREAL := 0.750;    (* Entrained free air percentage in hydraulic oil [%] *)
+
+    (* 4-Corner Bolster Anti-Cocking Synchronizer Deviations *)
+    rCushionLevel_PitchTilt_mm          : LREAL;             (* Physical linear displacement pitch delta [mm] *)
+    rCushionLevel_RollTilt_mm           : LREAL;             (* Physical linear displacement roll delta [mm] *)
+    rMaxAllowableLevelDelta_mm          : LREAL := 1.20;     (* Maximum permissible corner-to-corner linear cocking error [mm] *)
+
+    (* Stroke Statistics and Peak Telemetry Registers *)
+    rCycleTonnagePeak_kN                : LREAL;             (* Peak forming load recorded during current cycle [kN] *)
+    rCycleMinHydraulicSupply_bar        : LREAL;             (* Minimum accumulator rail pressure recorded during cycle [bar] *)
+    rCycleMaxEccentricPitch_mrad        : LREAL;             (* Maximum pitch angular tilt recorded during cycle [mrad] *)
+    rCycleMaxEccentricRoll_mrad         : LREAL;             (* Maximum roll angular tilt recorded during cycle [mrad] *)
+    rDieProtectionTolerance_mm          : LREAL := 0.250;    (* Permissible nest seating distance window [mm] *)
+    bPartSeatedConfirmed                : BOOL;              (* Laser seated confirmation interlock flag [bool] *)
+
+    (* 2oo3 Triple Modular Redundancy (TMR) Voter Variables *)
+    rDiscrepancyLimit_Press_bar         : LREAL := 5.0;      (* Maximum allowable pressure sensor deviation [bar] *)
+    rDiscrepancyLimit_Tonnage_kN        : LREAL := 20.0;     (* Maximum allowable strain tonnage sensor deviation [kN] *)
+    rDiscrepancyTripTime_s              : LREAL := 0.050;    (* Discrepancy persistence timeout trip threshold (50 ms) [s] *)
+    rCycleTime_s                        : LREAL;             (* Converted cycle period in seconds [s] *)
+
+    (* Cluster 1: FL Cylinder Pressure Voter *)
+    rVoted_FL_Press_bar                 : LREAL;    (* Voted median pressure for FL cushion cylinder [bar] *)
+    rDelta_FL_AB                        : LREAL;    (* Pairwise deviation between Sensor A and B [bar] *)
+    rDelta_FL_BC                        : LREAL;    (* Pairwise deviation between Sensor B and C [bar] *)
+    rDelta_FL_CA                        : LREAL;    (* Pairwise deviation between Sensor C and A [bar] *)
+    rTimer_Discrepancy_FL_s             : LREAL;    (* Accumulated discrepancy timer for FL cluster [s] *)
+    bTMR_FL_Degraded                    : BOOL;     (* FL cluster operating in degraded 2-sensor mode [bool] *)
+    bTMR_FL_Fault                       : BOOL;     (* FL cluster complete sensor quorum failure [bool] *)
+
+    (* Cluster 2: FR Cylinder Pressure Voter *)
+    rVoted_FR_Press_bar                 : LREAL;    (* Voted median pressure for FR cushion cylinder [bar] *)
+    rDelta_FR_AB                        : LREAL;    (* Pairwise deviation between Sensor A and B [bar] *)
+    rDelta_FR_BC                        : LREAL;    (* Pairwise deviation between Sensor B and C [bar] *)
+    rDelta_FR_CA                        : LREAL;    (* Pairwise deviation between Sensor C and A [bar] *)
+    rTimer_Discrepancy_FR_s             : LREAL;    (* Accumulated discrepancy timer for FR cluster [s] *)
+    bTMR_FR_Degraded                    : BOOL;     (* FR cluster operating in degraded 2-sensor mode [bool] *)
+    bTMR_FR_Fault                       : BOOL;     (* FR cluster complete sensor quorum failure [bool] *)
+
+    (* Cluster 3: RL Cylinder Pressure Voter *)
+    rVoted_RL_Press_bar                 : LREAL;    (* Voted median pressure for RL cushion cylinder [bar] *)
+    rDelta_RL_AB                        : LREAL;    (* Pairwise deviation between Sensor A and B [bar] *)
+    rDelta_RL_BC                        : LREAL;    (* Pairwise deviation between Sensor B and C [bar] *)
+    rDelta_RL_CA                        : LREAL;    (* Pairwise deviation between Sensor C and A [bar] *)
+    rTimer_Discrepancy_RL_s             : LREAL;    (* Accumulated discrepancy timer for RL cluster [s] *)
+    bTMR_RL_Degraded                    : BOOL;     (* RL cluster operating in degraded 2-sensor mode [bool] *)
+    bTMR_RL_Fault                       : BOOL;     (* RL cluster complete sensor quorum failure [bool] *)
+
+    (* Cluster 4: RR Cylinder Pressure Voter *)
+    rVoted_RR_Press_bar                 : LREAL;    (* Voted median pressure for RR cushion cylinder [bar] *)
+    rDelta_RR_AB                        : LREAL;    (* Pairwise deviation between Sensor A and B [bar] *)
+    rDelta_RR_BC                        : LREAL;    (* Pairwise deviation between Sensor B and C [bar] *)
+    rDelta_RR_CA                        : LREAL;    (* Pairwise deviation between Sensor C and A [bar] *)
+    rTimer_Discrepancy_RR_s             : LREAL;    (* Accumulated discrepancy timer for RR cluster [s] *)
+    bTMR_RR_Degraded                    : BOOL;     (* RR cluster operating in degraded 2-sensor mode [bool] *)
+    bTMR_RR_Fault                       : BOOL;     (* RR cluster complete sensor quorum failure [bool] *)
+
+    (* Cluster 5: Main Slide Upright Strain Tonnage Voter *)
+    rVoted_SlideTonnage_kN              : LREAL;    (* Voted median total press tonnage [kN] *)
+    rDelta_Ton_AB                       : LREAL;    (* Pairwise deviation between Strain Gauge A and B [kN] *)
+    rDelta_Ton_BC                       : LREAL;    (* Pairwise deviation between Strain Gauge B and C [kN] *)
+    rDelta_Ton_CA                       : LREAL;    (* Pairwise deviation between Strain Gauge C and A [kN] *)
+    rTimer_Discrepancy_Ton_s            : LREAL;    (* Accumulated discrepancy timer for Tonnage cluster [s] *)
+    bTMR_Ton_Degraded                   : BOOL;     (* Tonnage cluster operating in degraded 2-sensor mode [bool] *)
+    bTMR_Ton_Fault                      : BOOL;     (* Tonnage cluster complete sensor quorum failure [bool] *)
+
+    (* ISA-18.2 Alarm Threshold Constants and Dynamic State Registers *)
+    rPress_HH_Limit_bar                 : LREAL := 320.0;   (* High-High hydraulic pressure trip limit [bar] *)
+    rPress_H_Limit_bar                  : LREAL := 290.0;   (* High hydraulic pressure warning limit [bar] *)
+    rPress_L_Limit_bar                  : LREAL := 25.0;    (* Low hydraulic pressure warning limit [bar] *)
+    rPress_LL_Limit_bar                 : LREAL := 10.0;    (* Low-Low hydraulic pressure trip limit [bar] *)
+    rPressDeadband_bar                  : LREAL := 5.0;     (* Pressure alarm deadband hysteresis [bar] *)
+
+    rTonnage_HH_Limit_kN                : LREAL := 24500.0; (* High-High press structural overload trip limit [kN] *)
+    rTonnage_H_Limit_kN                 : LREAL := 22500.0; (* High press structural load warning limit [kN] *)
+    rTonnageDeadband_kN                 : LREAL := 20.0;    (* Tonnage alarm deadband hysteresis [kN] *)
+
+    rTilt_HH_Limit_mrad                 : LREAL := 1.50;    (* High-High allowable slide eccentric tilt angle [mrad] *)
+    rTilt_H_Limit_mrad                  : LREAL := 0.80;    (* High allowable slide eccentric tilt angle [mrad] *)
+    rTiltDeadband_mrad                  : LREAL := 0.05;    (* Tilt angle alarm deadband hysteresis [mrad] *)
+
+    rSupplyPress_LL_Limit_bar           : LREAL := 180.0;   (* Low-Low accumulator line supply pressure trip limit [bar] *)
+    rSupplyPress_L_Limit_bar            : LREAL := 210.0;   (* Low accumulator line supply pressure warning limit [bar] *)
+
+    rOilTemp_HH_Limit_DegC              : LREAL := 65.0;    (* High-High hydraulic reservoir temperature trip limit [deg C] *)
+    rOilTemp_H_Limit_DegC               : LREAL := 55.0;    (* High hydraulic reservoir temperature warning limit [deg C] *)
+    rOilTemp_L_Limit_DegC               : LREAL := 25.0;    (* Low hydraulic reservoir temperature warning limit [deg C] *)
+    rOilTemp_LL_Limit_DegC              : LREAL := 15.0;    (* Low-Low hydraulic reservoir temperature trip limit [deg C] *)
+    rOilTempDeadband_DegC               : LREAL := 2.0;     (* Temperature alarm deadband hysteresis [deg C] *)
+
+    (* Active Latched Alarm Flags *)
+    bAlarm_Press_FL_HH                  : BOOL;
+    bAlarm_Press_FL_H                   : BOOL;
+    bAlarm_Press_FL_L                   : BOOL;
+    bAlarm_Press_FL_LL                  : BOOL;
+
+    bAlarm_Press_FR_HH                  : BOOL;
+    bAlarm_Press_FR_H                   : BOOL;
+    bAlarm_Press_FR_L                   : BOOL;
+    bAlarm_Press_FR_LL                  : BOOL;
+
+    bAlarm_Press_RL_HH                  : BOOL;
+    bAlarm_Press_RL_H                   : BOOL;
+    bAlarm_Press_RL_L                   : BOOL;
+    bAlarm_Press_RL_LL                  : BOOL;
+
+    bAlarm_Press_RR_HH                  : BOOL;
+    bAlarm_Press_RR_H                   : BOOL;
+    bAlarm_Press_RR_L                   : BOOL;
+    bAlarm_Press_RR_LL                  : BOOL;
+
+    bAlarm_Tonnage_HH                   : BOOL;
+    bAlarm_Tonnage_H                    : BOOL;
+
+    bAlarm_Tilt_Pitch_HH                : BOOL;
+    bAlarm_Tilt_Pitch_H                 : BOOL;
+    bAlarm_Tilt_Roll_HH                 : BOOL;
+    bAlarm_Tilt_Roll_H                  : BOOL;
+
+    bAlarm_SupplyPress_LL               : BOOL;
+    bAlarm_SupplyPress_L                : BOOL;
+
+    bAlarm_OilTemp_HH                   : BOOL;
+    bAlarm_OilTemp_H                    : BOOL;
+    bAlarm_OilTemp_L                    : BOOL;
+    bAlarm_OilTemp_LL                   : BOOL;
+
+    (* PackML 14-Stage Finite State Machine Constants *)
+    STATE_TDC_HOLD                      : INT := 10; (* Slide at Top Dead Center mechanical park [0 deg] *)
+    STATE_SAFETY_INTERLOCK_VERIFY       : INT := 12; (* Pre-stroke safety perimeter & hydraulic charge verify *)
+    STATE_PRE_ACCELERATION_SYNC         : INT := 15; (* Die cushion downward pre-acceleration before impact *)
+    STATE_RAPID_APPROACH                : INT := 20; (* Servo slide rapid descent under motion profile *)
+    STATE_DIE_ENGAGEMENT_TOUCH          : INT := 25; (* Touch transition matching slide tool velocity *)
+    STATE_TONNAGE_FORMING               : INT := 30; (* High-tonnage deep drawing with eccentric tilt balancing *)
+    STATE_BDC_BOTTOM_DEAD_CENTER        : INT := 35; (* Bottom Dead Center dwell and coined calibration [180 deg] *)
+    STATE_DECOMPRESSION_RELIEF          : INT := 40; (* Fast controlled cushion decompression venting *)
+    STATE_CUSHION_HOLD_POSITION         : INT := 45; (* Hydraulic lock at bottom travel during initial ascent *)
+    STATE_CONTROLLED_STRIP              : INT := 50; (* Cushion controlled upward lift stripping part from cavity *)
+    STATE_PART_LIFT_EJECTION            : INT := 55; (* Auxiliary lifter pins elevating part to transfer line *)
+    STATE_RETURN_ASCENT                 : INT := 60; (* Rapid servo slide return stroke ascending to TDC *)
+    STATE_CYCLE_DECELERATION_STOP       : INT := 65; (* Regenerative braking decel to soft mechanical stop at TDC *)
+    STATE_EMERGENCY_FAULT_HOLD          : INT := 99; (* Fail-safe fault lock and proportional valve de-energize *)
+
+    (* FSM Internal Sequence Timers and Kinematic Variables *)
+    rStateTimer_s                       : LREAL;    (* Time elapsed within active state [s] *)
+    rCycleDurationTimer_s               : LREAL;    (* Total duration of active press stroke [s] *)
+    rDecompressionTimer_s               : LREAL;    (* Decompression phase execution timer [s] *)
+    rStrippingTimer_s                   : LREAL;    (* Part stripping phase execution timer [s] *)
+    rEjectionTimer_s                    : LREAL;    (* Part ejection lift phase execution timer [s] *)
+    rFormingTravel_mm                   : LREAL;    (* Effective sheet metal drawing depth travel [mm] *)
+    rSlideSpeedRef_mms                  : LREAL;    (* Calculated slide linear velocity reference [mm/s] *)
+    rSlideStrokeLength_mm               : LREAL := 800.0;  (* Total mechanical slide stroke displacement [mm] *)
+    rTouchPoint_mm                      : LREAL := 320.0;  (* Upper punch to blank contact height [mm] *)
+    rBottomDeadCenter_mm                : LREAL := 50.0;   (* Absolute slide position at Bottom Dead Center [mm] *)
+
+    (* 5th-Order Motion Profile Coefficients for Smooth Jerk-Free Slide Motion *)
+    rProfile_T                          : LREAL;    (* Segment total duration [s] *)
+    rProfile_tau                        : LREAL;    (* Normalized time parameter tau = t / T [0..1] *)
+    rProfile_s0                         : LREAL;    (* Initial position [mm] *)
+    rProfile_s1                         : LREAL;    (* Target final position [mm] *)
+
+    (* Kinematic Calculations and Eccentric Offsets *)
+    rForce_FL_kN                        : LREAL;    (* Dynamic force exerted by FL cushion cylinder [kN] *)
+    rForce_FR_kN                        : LREAL;    (* Dynamic force exerted by FR cushion cylinder [kN] *)
+    rForce_RL_kN                        : LREAL;    (* Dynamic force exerted by RL cushion cylinder [kN] *)
+    rForce_RR_kN                        : LREAL;    (* Dynamic force exerted by RR cushion cylinder [kN] *)
+    rMoment_Pitch_kNm                   : LREAL;    (* Calculated bolster tilting moment about Pitch axis [kNm] *)
+    rMoment_Roll_kNm                    : LREAL;    (* Calculated bolster tilting moment about Roll axis [kNm] *)
+    rMoment_Twist_kNm                   : LREAL;    (* Calculated bolster torsional warp moment [kNm] *)
+
+    (* Iterators and Temporary Scratchpad Variables *)
+    iRow                                : INT;      (* Matrix row index iterator *)
+    iCol                                : INT;      (* Matrix column index iterator *)
+    iHorizonStep                        : INT;      (* MPC prediction horizon step iterator [0..9] *)
+    iIter                               : INT;      (* PGD optimization iteration iterator [1..3] *)
+    iChannel                            : INT;      (* 4-channel cushion index iterator [0..3] *)
+    bInitialized                        : BOOL := FALSE; (* First-scan initialization latch flag *)
+    rTempSum                            : LREAL;    (* Math accumulation temporary variable *)
+    rTempDelta                          : LREAL;    (* Temporary difference accumulator *)
+    rTempGrad                           : LREAL;    (* Temporary gradient value *)
+    rMaxDeltaValve                      : LREAL;    (* Slew rate saturation temporary limit *)
+    rDeltaP_Bar                         : LREAL;    (* Orifice pressure differential accumulator [bar] *)
+END_VAR"""
+    parts.append(var_internal)
+
+    # -------------------------------------------------------------------------
+    # CODE BODY: PHASE 1 — 2oo3 TMR VOTING
+    # -------------------------------------------------------------------------
+    phase1 = """
+(*
+====================================================================================================
+PHASE 1: 2oo3 TRIPLE MODULAR REDUNDANCY (TMR) VOTING WITH DISCREPANCY TIMERS
+====================================================================================================
+Execution of ISO 13849-1 Cat 4 / PL e sensor voting logic across 5 redundant clusters:
+- FL, FR, RL, RR Cushion Cylinder Pressure Transducers (Channels A, B, C)
+- Main Slide Upright Tie Rod Strain Gauge Tonnage Transducers (Channels A, B, C)
+A 50 ms discrepancy window isolates transient hydraulic pressure spikes from persistent sensor drift.
+Degraded dual-channel operation is sustained if exactly one channel diverges; failure of 2 channels
+triggers an immediate quorum fault and sets the corresponding status alarm bit.
+*)
+
+(* Convert PLC deterministic scan period from TIME to seconds *)
+rCycleTime_s := TIME_TO_LREAL(tScanCycleTime_ms) / 1000.0;
+IF rCycleTime_s <= 0.0001 THEN
+    rCycleTime_s := 0.001; (* Default failsafe 1.0 ms scan interval *)
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* CLUSTER 1: FRONT-LEFT (FL) CUSHION CYLINDER PRESSURE 2oo3 VOTER           *)
+(* ------------------------------------------------------------------------- *)
+rDelta_FL_AB := ABS(rCushionCyl_FL_Press_TransA_Bar - rCushionCyl_FL_Press_TransB_Bar);
+rDelta_FL_BC := ABS(rCushionCyl_FL_Press_TransB_Bar - rCushionCyl_FL_Press_TransC_Bar);
+rDelta_FL_CA := ABS(rCushionCyl_FL_Press_TransC_Bar - rCushionCyl_FL_Press_TransA_Bar);
+
+IF (rDelta_FL_AB <= rDiscrepancyLimit_Press_bar) AND (rDelta_FL_BC <= rDiscrepancyLimit_Press_bar) AND (rDelta_FL_CA <= rDiscrepancyLimit_Press_bar) THEN
+    (* All three sensors concordant: exact median selection *)
+    rVoted_FL_Press_bar := (rCushionCyl_FL_Press_TransA_Bar + rCushionCyl_FL_Press_TransB_Bar + rCushionCyl_FL_Press_TransC_Bar)
+                           - MIN(rCushionCyl_FL_Press_TransA_Bar, MIN(rCushionCyl_FL_Press_TransB_Bar, rCushionCyl_FL_Press_TransC_Bar))
+                           - MAX(rCushionCyl_FL_Press_TransA_Bar, MAX(rCushionCyl_FL_Press_TransB_Bar, rCushionCyl_FL_Press_TransC_Bar));
+    rTimer_Discrepancy_FL_s := MAX(0.0, rTimer_Discrepancy_FL_s - (rCycleTime_s * 2.0));
+    bTMR_FL_Degraded := FALSE;
+    bTMR_FL_Fault := FALSE;
+ELSIF (rDelta_FL_AB <= rDiscrepancyLimit_Press_bar) THEN
+    (* Sensor C divergent: vote A and B average, accumulate discrepancy on C *)
+    rVoted_FL_Press_bar := (rCushionCyl_FL_Press_TransA_Bar + rCushionCyl_FL_Press_TransB_Bar) * 0.50;
+    rTimer_Discrepancy_FL_s := rTimer_Discrepancy_FL_s + rCycleTime_s;
+    bTMR_FL_Degraded := TRUE;
+    IF rTimer_Discrepancy_FL_s >= rDiscrepancyTripTime_s THEN
+        bTMR_FL_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_FL_BC <= rDiscrepancyLimit_Press_bar) THEN
+    (* Sensor A divergent: vote B and C average, accumulate discrepancy on A *)
+    rVoted_FL_Press_bar := (rCushionCyl_FL_Press_TransB_Bar + rCushionCyl_FL_Press_TransC_Bar) * 0.50;
+    rTimer_Discrepancy_FL_s := rTimer_Discrepancy_FL_s + rCycleTime_s;
+    bTMR_FL_Degraded := TRUE;
+    IF rTimer_Discrepancy_FL_s >= rDiscrepancyTripTime_s THEN
+        bTMR_FL_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_FL_CA <= rDiscrepancyLimit_Press_bar) THEN
+    (* Sensor B divergent: vote C and A average, accumulate discrepancy on B *)
+    rVoted_FL_Press_bar := (rCushionCyl_FL_Press_TransC_Bar + rCushionCyl_FL_Press_TransA_Bar) * 0.50;
+    rTimer_Discrepancy_FL_s := rTimer_Discrepancy_FL_s + rCycleTime_s;
+    bTMR_FL_Degraded := TRUE;
+    IF rTimer_Discrepancy_FL_s >= rDiscrepancyTripTime_s THEN
+        bTMR_FL_Fault := TRUE;
+    END_IF;
+ELSE
+    (* Total 2oo3 quorum loss: all three sensors mutually discordant *)
+    rVoted_FL_Press_bar := (rCushionCyl_FL_Press_TransA_Bar + rCushionCyl_FL_Press_TransB_Bar + rCushionCyl_FL_Press_TransC_Bar) / 3.0;
+    rTimer_Discrepancy_FL_s := rTimer_Discrepancy_FL_s + rCycleTime_s;
+    bTMR_FL_Degraded := TRUE;
+    bTMR_FL_Fault := TRUE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* CLUSTER 2: FRONT-RIGHT (FR) CUSHION CYLINDER PRESSURE 2oo3 VOTER          *)
+(* ------------------------------------------------------------------------- *)
+rDelta_FR_AB := ABS(rCushionCyl_FR_Press_TransA_Bar - rCushionCyl_FR_Press_TransB_Bar);
+rDelta_FR_BC := ABS(rCushionCyl_FR_Press_TransB_Bar - rCushionCyl_FR_Press_TransC_Bar);
+rDelta_FR_CA := ABS(rCushionCyl_FR_Press_TransC_Bar - rCushionCyl_FR_Press_TransA_Bar);
+
+IF (rDelta_FR_AB <= rDiscrepancyLimit_Press_bar) AND (rDelta_FR_BC <= rDiscrepancyLimit_Press_bar) AND (rDelta_FR_CA <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_FR_Press_bar := (rCushionCyl_FR_Press_TransA_Bar + rCushionCyl_FR_Press_TransB_Bar + rCushionCyl_FR_Press_TransC_Bar)
+                           - MIN(rCushionCyl_FR_Press_TransA_Bar, MIN(rCushionCyl_FR_Press_TransB_Bar, rCushionCyl_FR_Press_TransC_Bar))
+                           - MAX(rCushionCyl_FR_Press_TransA_Bar, MAX(rCushionCyl_FR_Press_TransB_Bar, rCushionCyl_FR_Press_TransC_Bar));
+    rTimer_Discrepancy_FR_s := MAX(0.0, rTimer_Discrepancy_FR_s - (rCycleTime_s * 2.0));
+    bTMR_FR_Degraded := FALSE;
+    bTMR_FR_Fault := FALSE;
+ELSIF (rDelta_FR_AB <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_FR_Press_bar := (rCushionCyl_FR_Press_TransA_Bar + rCushionCyl_FR_Press_TransB_Bar) * 0.50;
+    rTimer_Discrepancy_FR_s := rTimer_Discrepancy_FR_s + rCycleTime_s;
+    bTMR_FR_Degraded := TRUE;
+    IF rTimer_Discrepancy_FR_s >= rDiscrepancyTripTime_s THEN
+        bTMR_FR_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_FR_BC <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_FR_Press_bar := (rCushionCyl_FR_Press_TransB_Bar + rCushionCyl_FR_Press_TransC_Bar) * 0.50;
+    rTimer_Discrepancy_FR_s := rTimer_Discrepancy_FR_s + rCycleTime_s;
+    bTMR_FR_Degraded := TRUE;
+    IF rTimer_Discrepancy_FR_s >= rDiscrepancyTripTime_s THEN
+        bTMR_FR_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_FR_CA <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_FR_Press_bar := (rCushionCyl_FR_Press_TransC_Bar + rCushionCyl_FR_Press_TransA_Bar) * 0.50;
+    rTimer_Discrepancy_FR_s := rTimer_Discrepancy_FR_s + rCycleTime_s;
+    bTMR_FR_Degraded := TRUE;
+    IF rTimer_Discrepancy_FR_s >= rDiscrepancyTripTime_s THEN
+        bTMR_FR_Fault := TRUE;
+    END_IF;
+ELSE
+    rVoted_FR_Press_bar := (rCushionCyl_FR_Press_TransA_Bar + rCushionCyl_FR_Press_TransB_Bar + rCushionCyl_FR_Press_TransC_Bar) / 3.0;
+    rTimer_Discrepancy_FR_s := rTimer_Discrepancy_FR_s + rCycleTime_s;
+    bTMR_FR_Degraded := TRUE;
+    bTMR_FR_Fault := TRUE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* CLUSTER 3: REAR-LEFT (RL) CUSHION CYLINDER PRESSURE 2oo3 VOTER            *)
+(* ------------------------------------------------------------------------- *)
+rDelta_RL_AB := ABS(rCushionCyl_RL_Press_TransA_Bar - rCushionCyl_RL_Press_TransB_Bar);
+rDelta_RL_BC := ABS(rCushionCyl_RL_Press_TransB_Bar - rCushionCyl_RL_Press_TransC_Bar);
+rDelta_RL_CA := ABS(rCushionCyl_RL_Press_TransC_Bar - rCushionCyl_RL_Press_TransA_Bar);
+
+IF (rDelta_RL_AB <= rDiscrepancyLimit_Press_bar) AND (rDelta_RL_BC <= rDiscrepancyLimit_Press_bar) AND (rDelta_RL_CA <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RL_Press_bar := (rCushionCyl_RL_Press_TransA_Bar + rCushionCyl_RL_Press_TransB_Bar + rCushionCyl_RL_Press_TransC_Bar)
+                           - MIN(rCushionCyl_RL_Press_TransA_Bar, MIN(rCushionCyl_RL_Press_TransB_Bar, rCushionCyl_RL_Press_TransC_Bar))
+                           - MAX(rCushionCyl_RL_Press_TransA_Bar, MAX(rCushionCyl_RL_Press_TransB_Bar, rCushionCyl_RL_Press_TransC_Bar));
+    rTimer_Discrepancy_RL_s := MAX(0.0, rTimer_Discrepancy_RL_s - (rCycleTime_s * 2.0));
+    bTMR_RL_Degraded := FALSE;
+    bTMR_RL_Fault := FALSE;
+ELSIF (rDelta_RL_AB <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RL_Press_bar := (rCushionCyl_RL_Press_TransA_Bar + rCushionCyl_RL_Press_TransB_Bar) * 0.50;
+    rTimer_Discrepancy_RL_s := rTimer_Discrepancy_RL_s + rCycleTime_s;
+    bTMR_RL_Degraded := TRUE;
+    IF rTimer_Discrepancy_RL_s >= rDiscrepancyTripTime_s THEN
+        bTMR_RL_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_RL_BC <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RL_Press_bar := (rCushionCyl_RL_Press_TransB_Bar + rCushionCyl_RL_Press_TransC_Bar) * 0.50;
+    rTimer_Discrepancy_RL_s := rTimer_Discrepancy_RL_s + rCycleTime_s;
+    bTMR_RL_Degraded := TRUE;
+    IF rTimer_Discrepancy_RL_s >= rDiscrepancyTripTime_s THEN
+        bTMR_RL_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_RL_CA <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RL_Press_bar := (rCushionCyl_RL_Press_TransC_Bar + rCushionCyl_RL_Press_TransA_Bar) * 0.50;
+    rTimer_Discrepancy_RL_s := rTimer_Discrepancy_RL_s + rCycleTime_s;
+    bTMR_RL_Degraded := TRUE;
+    IF rTimer_Discrepancy_RL_s >= rDiscrepancyTripTime_s THEN
+        bTMR_RL_Fault := TRUE;
+    END_IF;
+ELSE
+    rVoted_RL_Press_bar := (rCushionCyl_RL_Press_TransA_Bar + rCushionCyl_RL_Press_TransB_Bar + rCushionCyl_RL_Press_TransC_Bar) / 3.0;
+    rTimer_Discrepancy_RL_s := rTimer_Discrepancy_RL_s + rCycleTime_s;
+    bTMR_RL_Degraded := TRUE;
+    bTMR_RL_Fault := TRUE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* CLUSTER 4: REAR-RIGHT (RR) CUSHION CYLINDER PRESSURE 2oo3 VOTER           *)
+(* ------------------------------------------------------------------------- *)
+rDelta_RR_AB := ABS(rCushionCyl_RR_Press_TransA_Bar - rCushionCyl_RR_Press_TransB_Bar);
+rDelta_RR_BC := ABS(rCushionCyl_RR_Press_TransB_Bar - rCushionCyl_RR_Press_TransC_Bar);
+rDelta_RR_CA := ABS(rCushionCyl_RR_Press_TransC_Bar - rCushionCyl_RR_Press_TransA_Bar);
+
+IF (rDelta_RR_AB <= rDiscrepancyLimit_Press_bar) AND (rDelta_RR_BC <= rDiscrepancyLimit_Press_bar) AND (rDelta_RR_CA <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RR_Press_bar := (rCushionCyl_RR_Press_TransA_Bar + rCushionCyl_RR_Press_TransB_Bar + rCushionCyl_RR_Press_TransC_Bar)
+                           - MIN(rCushionCyl_RR_Press_TransA_Bar, MIN(rCushionCyl_RR_Press_TransB_Bar, rCushionCyl_RR_Press_TransC_Bar))
+                           - MAX(rCushionCyl_RR_Press_TransA_Bar, MAX(rCushionCyl_RR_Press_TransB_Bar, rCushionCyl_RR_Press_TransC_Bar));
+    rTimer_Discrepancy_RR_s := MAX(0.0, rTimer_Discrepancy_RR_s - (rCycleTime_s * 2.0));
+    bTMR_RR_Degraded := FALSE;
+    bTMR_RR_Fault := FALSE;
+ELSIF (rDelta_RR_AB <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RR_Press_bar := (rCushionCyl_RR_Press_TransA_Bar + rCushionCyl_RR_Press_TransB_Bar) * 0.50;
+    rTimer_Discrepancy_RR_s := rTimer_Discrepancy_RR_s + rCycleTime_s;
+    bTMR_RR_Degraded := TRUE;
+    IF rTimer_Discrepancy_RR_s >= rDiscrepancyTripTime_s THEN
+        bTMR_RR_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_RR_BC <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RR_Press_bar := (rCushionCyl_RR_Press_TransB_Bar + rCushionCyl_RR_Press_TransC_Bar) * 0.50;
+    rTimer_Discrepancy_FR_s := rTimer_Discrepancy_FR_s + rCycleTime_s;
+    bTMR_RR_Degraded := TRUE;
+    IF rTimer_Discrepancy_RR_s >= rDiscrepancyTripTime_s THEN
+        bTMR_RR_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_RR_CA <= rDiscrepancyLimit_Press_bar) THEN
+    rVoted_RR_Press_bar := (rCushionCyl_RR_Press_TransC_Bar + rCushionCyl_RR_Press_TransA_Bar) * 0.50;
+    rTimer_Discrepancy_RR_s := rTimer_Discrepancy_RR_s + rCycleTime_s;
+    bTMR_RR_Degraded := TRUE;
+    IF rTimer_Discrepancy_RR_s >= rDiscrepancyTripTime_s THEN
+        bTMR_RR_Fault := TRUE;
+    END_IF;
+ELSE
+    rVoted_RR_Press_bar := (rCushionCyl_RR_Press_TransA_Bar + rCushionCyl_RR_Press_TransB_Bar + rCushionCyl_RR_Press_TransC_Bar) / 3.0;
+    rTimer_Discrepancy_RR_s := rTimer_Discrepancy_RR_s + rCycleTime_s;
+    bTMR_RR_Degraded := TRUE;
+    bTMR_RR_Fault := TRUE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* CLUSTER 5: MAIN SLIDE UPRIGHT TIE-ROD STRAIN TONNAGE 2oo3 VOTER           *)
+(* ------------------------------------------------------------------------- *)
+rDelta_Ton_AB := ABS(rMainSlideTonnage_StrainA_kN - rMainSlideTonnage_StrainB_kN);
+rDelta_Ton_BC := ABS(rMainSlideTonnage_StrainB_kN - rMainSlideTonnage_StrainC_kN);
+rDelta_Ton_CA := ABS(rMainSlideTonnage_StrainC_kN - rMainSlideTonnage_StrainA_kN);
+
+IF (rDelta_Ton_AB <= rDiscrepancyLimit_Tonnage_kN) AND (rDelta_Ton_BC <= rDiscrepancyLimit_Tonnage_kN) AND (rDelta_Ton_CA <= rDiscrepancyLimit_Tonnage_kN) THEN
+    rVoted_SlideTonnage_kN := (rMainSlideTonnage_StrainA_kN + rMainSlideTonnage_StrainB_kN + rMainSlideTonnage_StrainC_kN)
+                              - MIN(rMainSlideTonnage_StrainA_kN, MIN(rMainSlideTonnage_StrainB_kN, rMainSlideTonnage_StrainC_kN))
+                              - MAX(rMainSlideTonnage_StrainA_kN, MAX(rMainSlideTonnage_StrainB_kN, rMainSlideTonnage_StrainC_kN));
+    rTimer_Discrepancy_Ton_s := MAX(0.0, rTimer_Discrepancy_Ton_s - (rCycleTime_s * 2.0));
+    bTMR_Ton_Degraded := FALSE;
+    bTMR_Ton_Fault := FALSE;
+ELSIF (rDelta_Ton_AB <= rDiscrepancyLimit_Tonnage_kN) THEN
+    rVoted_SlideTonnage_kN := (rMainSlideTonnage_StrainA_kN + rMainSlideTonnage_StrainB_kN) * 0.50;
+    rTimer_Discrepancy_Ton_s := rTimer_Discrepancy_Ton_s + rCycleTime_s;
+    bTMR_Ton_Degraded := TRUE;
+    IF rTimer_Discrepancy_Ton_s >= rDiscrepancyTripTime_s THEN
+        bTMR_Ton_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_Ton_BC <= rDiscrepancyLimit_Tonnage_kN) THEN
+    rVoted_SlideTonnage_kN := (rMainSlideTonnage_StrainB_kN + rMainSlideTonnage_StrainC_kN) * 0.50;
+    rTimer_Discrepancy_Ton_s := rTimer_Discrepancy_Ton_s + rCycleTime_s;
+    bTMR_Ton_Degraded := TRUE;
+    IF rTimer_Discrepancy_Ton_s >= rDiscrepancyTripTime_s THEN
+        bTMR_Ton_Fault := TRUE;
+    END_IF;
+ELSIF (rDelta_Ton_CA <= rDiscrepancyLimit_Tonnage_kN) THEN
+    rVoted_SlideTonnage_kN := (rMainSlideTonnage_StrainC_kN + rMainSlideTonnage_StrainA_kN) * 0.50;
+    rTimer_Discrepancy_Ton_s := rTimer_Discrepancy_Ton_s + rCycleTime_s;
+    bTMR_Ton_Degraded := TRUE;
+    IF rTimer_Discrepancy_Ton_s >= rDiscrepancyTripTime_s THEN
+        bTMR_Ton_Fault := TRUE;
+    END_IF;
+ELSE
+    rVoted_SlideTonnage_kN := (rMainSlideTonnage_StrainA_kN + rMainSlideTonnage_StrainB_kN + rMainSlideTonnage_StrainC_kN) / 3.0;
+    rTimer_Discrepancy_Ton_s := rTimer_Discrepancy_Ton_s + rCycleTime_s;
+    bTMR_Ton_Degraded := TRUE;
+    bTMR_Ton_Fault := TRUE;
+END_IF;
+
+rTotalVotedTonnage_kN := rVoted_SlideTonnage_kN;
+"""
+    parts.append(phase1)
+
+    # -------------------------------------------------------------------------
+    # CODE BODY: PHASE 2 — STATE-SPACE ESTIMATION
+    # -------------------------------------------------------------------------
+    phase2 = """
+(*
+====================================================================================================
+PHASE 2: FIRST-PRINCIPLES CYBER-PHYSICAL STATE-SPACE ESTIMATION (x[k+1] = A*x[k] + B*u[k])
+====================================================================================================
+The die cushion hydraulic fluid-power manifold is modeled as a 4th-order multi-input multi-output
+coupled dynamic system. The four state variables represent the cylinder chamber pressures:
+    x = [P_FL, P_FR, P_RL, P_RR]^T  in [bar]
+The control inputs represent the four Moog proportional servo valve spool commands:
+    u = [u_FL, u_FR, u_RL, u_RR]^T  in [%]
+Cross-coupling arises from common supply rail impedance, high-pressure fluid inertia, and elastic
+mechanical deformation of the press bed bolster under asymmetric blank draw-in forces.
+*)
+
+IF NOT bInitialized THEN
+    (* ------------------------------------------------------------------------- *)
+    (* Initialize State Transition Matrix A (4x4)                                *)
+    (* Diagonal terms model pressure decay and valve chamber compressibility;    *)
+    (* Off-diagonal terms model hydraulic manifold line fluid-power coupling.    *)
+    (* ------------------------------------------------------------------------- *)
+    A_Matrix[0, 0] := 0.9420;  A_Matrix[0, 1] := 0.0185;  A_Matrix[0, 2] := 0.0160;  A_Matrix[0, 3] := 0.0055;
+    A_Matrix[1, 0] := 0.0185;  A_Matrix[1, 1] := 0.9420;  A_Matrix[1, 2] := 0.0055;  A_Matrix[1, 3] := 0.0160;
+    A_Matrix[2, 0] := 0.0160;  A_Matrix[2, 1] := 0.0055;  A_Matrix[2, 2] := 0.9420;  A_Matrix[2, 3] := 0.0185;
+    A_Matrix[3, 0] := 0.0055;  A_Matrix[3, 1] := 0.0160;  A_Matrix[3, 2] := 0.0185;  A_Matrix[3, 3] := 0.9420;
+
+    (* ------------------------------------------------------------------------- *)
+    (* Initialize Control Input Matrix B (4x4)                                   *)
+    (* Primary terms map servo valve spool displacement [%] to dP/dt [bar/cycle] *)
+    (* ------------------------------------------------------------------------- *)
+    B_Matrix[0, 0] := 0.4850;  B_Matrix[0, 1] := 0.0090;  B_Matrix[0, 2] := 0.0080;  B_Matrix[0, 3] := 0.0020;
+    B_Matrix[1, 0] := 0.0090;  B_Matrix[1, 1] := 0.4850;  B_Matrix[1, 2] := 0.0020;  B_Matrix[1, 3] := 0.0080;
+    B_Matrix[2, 0] := 0.0080;  B_Matrix[2, 1] := 0.0020;  B_Matrix[2, 2] := 0.4850;  B_Matrix[2, 3] := 0.0090;
+    B_Matrix[3, 0] := 0.0020;  B_Matrix[3, 1] := 0.0080;  B_Matrix[3, 2] := 0.0090;  B_Matrix[3, 3] := 0.4850;
+
+    (* ------------------------------------------------------------------------- *)
+    (* Initialize Output Matrix C (4x4)                                          *)
+    (* Row 0: Total cushion blankholder force [kN] = Area * (P_FL+P_FR+P_RL+P_RR)* 0.1 *)
+    (* Row 1: Pitch tilting moment [kNm] = Area * L_y * ((P_FL+P_FR) - (P_RL+P_RR))* 0.1 *)
+    (* Row 2: Roll tilting moment [kNm] = Area * L_x * ((P_FL+P_RL) - (P_FR+P_RR))* 0.1  *)
+    (* Row 3: Diagonal torsional warp moment [kNm]                                *)
+    (* ------------------------------------------------------------------------- *)
+    C_Matrix[0, 0] := 31.4159; C_Matrix[0, 1] := 31.4159; C_Matrix[0, 2] := 31.4159; C_Matrix[0, 3] := 31.4159;
+    C_Matrix[1, 0] := 54.9778; C_Matrix[1, 1] := 54.9778; C_Matrix[1, 2] := -54.9778;C_Matrix[1, 3] := -54.9778;
+    C_Matrix[2, 0] := 39.2699; C_Matrix[2, 1] := -39.2699;C_Matrix[2, 2] := 39.2699; C_Matrix[2, 3] := -39.2699;
+    C_Matrix[3, 0] := 25.0000; C_Matrix[3, 1] := -25.0000;C_Matrix[3, 2] := -25.0000;C_Matrix[3, 3] := 25.0000;
+
+    (* Direct Feedthrough Matrix D (4x4) — strictly zero for hydraulic inertia *)
+    D_Matrix[0, 0] := 0.0; D_Matrix[0, 1] := 0.0; D_Matrix[0, 2] := 0.0; D_Matrix[0, 3] := 0.0;
+    D_Matrix[1, 0] := 0.0; D_Matrix[1, 1] := 0.0; D_Matrix[1, 2] := 0.0; D_Matrix[1, 3] := 0.0;
+    D_Matrix[2, 0] := 0.0; D_Matrix[2, 1] := 0.0; D_Matrix[2, 2] := 0.0; D_Matrix[2, 3] := 0.0;
+    D_Matrix[3, 0] := 0.0; D_Matrix[3, 1] := 0.0; D_Matrix[3, 2] := 0.0; D_Matrix[3, 3] := 0.0;
+
+    (* MPC Cost Function Weighting Matrices *)
+    Q_Weight[0] := 1.250; Q_Weight[1] := 1.250; Q_Weight[2] := 1.250; Q_Weight[3] := 1.250;
+    R_Weight[0] := 0.085; R_Weight[1] := 0.085; R_Weight[2] := 0.085; R_Weight[3] := 0.085;
+    P_Terminal[0] := 3.500; P_Terminal[1] := 3.500; P_Terminal[2] := 3.500; P_Terminal[3] := 3.500;
+    S_RateWeight[0] := 0.150; S_RateWeight[1] := 0.150; S_RateWeight[2] := 0.150; S_RateWeight[3] := 0.150;
+
+    bInitialized := TRUE;
+END_IF;
+
+(* Inject voted hydraulic pressures into current state vector x_State *)
+x_State[0] := rVoted_FL_Press_bar;
+x_State[1] := rVoted_FR_Press_bar;
+x_State[2] := rVoted_RL_Press_bar;
+x_State[3] := rVoted_RR_Press_bar;
+
+(* Inject previous cycle servo valve flow commands into input vector u_Input *)
+u_Input[0] := u_Prev[0];
+u_Input[1] := u_Prev[1];
+u_Input[2] := u_Prev[2];
+u_Input[3] := u_Prev[3];
+
+(* ------------------------------------------------------------------------- *)
+(* State Vector Propagation: x[k+1] = A * x[k] + B * u[k]                    *)
+(* Explicitly fully expanded matrix multiplication without truncation        *)
+(* ------------------------------------------------------------------------- *)
+x_State_Next[0] := (A_Matrix[0, 0] * x_State[0]) + (A_Matrix[0, 1] * x_State[1]) + (A_Matrix[0, 2] * x_State[2]) + (A_Matrix[0, 3] * x_State[3])
+                 + (B_Matrix[0, 0] * u_Input[0]) + (B_Matrix[0, 1] * u_Input[1]) + (B_Matrix[0, 2] * u_Input[2]) + (B_Matrix[0, 3] * u_Input[3]);
+
+x_State_Next[1] := (A_Matrix[1, 0] * x_State[0]) + (A_Matrix[1, 1] * x_State[1]) + (A_Matrix[1, 2] * x_State[2]) + (A_Matrix[1, 3] * x_State[3])
+                 + (B_Matrix[1, 0] * u_Input[0]) + (B_Matrix[1, 1] * u_Input[1]) + (B_Matrix[1, 2] * u_Input[2]) + (B_Matrix[1, 3] * u_Input[3]);
+
+x_State_Next[2] := (A_Matrix[2, 0] * x_State[0]) + (A_Matrix[2, 1] * x_State[1]) + (A_Matrix[2, 2] * x_State[2]) + (A_Matrix[2, 3] * x_State[3])
+                 + (B_Matrix[2, 0] * u_Input[0]) + (B_Matrix[2, 1] * u_Input[1]) + (B_Matrix[2, 2] * u_Input[2]) + (B_Matrix[2, 3] * u_Input[3]);
+
+x_State_Next[3] := (A_Matrix[3, 0] * x_State[0]) + (A_Matrix[3, 1] * x_State[1]) + (A_Matrix[3, 2] * x_State[2]) + (A_Matrix[3, 3] * x_State[3])
+                 + (B_Matrix[3, 0] * u_Input[0]) + (B_Matrix[3, 1] * u_Input[1]) + (B_Matrix[3, 2] * u_Input[2]) + (B_Matrix[3, 3] * u_Input[3]);
+
+(* ------------------------------------------------------------------------- *)
+(* Output Measurement Transformation: y[k] = C * x[k] + D * u[k]             *)
+(* ------------------------------------------------------------------------- *)
+y_Output[0] := (C_Matrix[0, 0] * x_State[0]) + (C_Matrix[0, 1] * x_State[1]) + (C_Matrix[0, 2] * x_State[2]) + (C_Matrix[0, 3] * x_State[3]);
+y_Output[1] := (C_Matrix[1, 0] * x_State[0]) + (C_Matrix[1, 1] * x_State[1]) + (C_Matrix[1, 2] * x_State[2]) + (C_Matrix[1, 3] * x_State[3]);
+y_Output[2] := (C_Matrix[2, 0] * x_State[0]) + (C_Matrix[2, 1] * x_State[1]) + (C_Matrix[2, 2] * x_State[2]) + (C_Matrix[2, 3] * x_State[3]);
+y_Output[3] := (C_Matrix[3, 0] * x_State[0]) + (C_Matrix[3, 1] * x_State[1]) + (C_Matrix[3, 2] * x_State[2]) + (C_Matrix[3, 3] * x_State[3]);
+
+(* Individual Cylinder Dynamic Force Computation [kN] *)
+(* Force = Pressure [bar] * 100 [kPa/bar] * Area [m2] = Pressure [bar] * Area [cm2] * 0.010 *)
+rForce_FL_kN := x_State[0] * rPistonArea_cm2 * 0.010;
+rForce_FR_kN := x_State[1] * rPistonArea_cm2 * 0.010;
+rForce_RL_kN := x_State[2] * rPistonArea_cm2 * 0.010;
+rForce_RR_kN := x_State[3] * rPistonArea_cm2 * 0.010;
+
+rInstantaneousCushionForce_kN := rForce_FL_kN + rForce_FR_kN + rForce_RL_kN + rForce_RR_kN;
+rCushionMeanDisplacement_mm := (rCushionPos_FL_mm + rCushionPos_FR_mm + rCushionPos_RL_mm + rCushionPos_RR_mm) * 0.250;
+
+(* Pitch and Roll Eccentric Moment Balancing Kinematics *)
+rMoment_Pitch_kNm := ((rForce_FL_kN + rForce_FR_kN) - (rForce_RL_kN + rForce_RR_kN)) * rCushionArm_Y_m;
+rMoment_Roll_kNm  := ((rForce_FL_kN + rForce_RL_kN) - (rForce_FR_kN + rForce_RR_kN)) * rCushionArm_X_m;
+rMoment_Twist_kNm := ((rForce_FL_kN + rForce_RR_kN) - (rForce_FR_kN + rForce_RL_kN)) * SQRT((rCushionArm_X_m * rCushionArm_X_m) + (rCushionArm_Y_m * rCushionArm_Y_m));
+
+(* Dynamic Bolster Angular Tilt Estimation [mrad] *)
+rEccentricTilt_Pitch_mrad := rMoment_Pitch_kNm / rBedStiffness_Pitch_kNm_per_mrad;
+rEccentricTilt_Roll_mrad  := rMoment_Roll_kNm  / rBedStiffness_Roll_kNm_per_mrad;
+
+(* ------------------------------------------------------------------------- *)
+(* Dynamic Fluid Compressibility and Entrained Air Bulk Modulus Derivation  *)
+(* Beta_eff(P) = Beta_oil / (1 + (alpha_air * (P_atm / P)^(1/gamma)))         *)
+(* ------------------------------------------------------------------------- *)
+rEffectiveBulkModulus_FL_GPa := rHydraulicBulkModulus_GPa / (1.0 + ((rAirFraction_pct / 100.0) * (1.013 / MAX(1.0, x_State[0]))));
+rEffectiveBulkModulus_FR_GPa := rHydraulicBulkModulus_GPa / (1.0 + ((rAirFraction_pct / 100.0) * (1.013 / MAX(1.0, x_State[1]))));
+rEffectiveBulkModulus_RL_GPa := rHydraulicBulkModulus_GPa / (1.0 + ((rAirFraction_pct / 100.0) * (1.013 / MAX(1.0, x_State[2]))));
+rEffectiveBulkModulus_RR_GPa := rHydraulicBulkModulus_GPa / (1.0 + ((rAirFraction_pct / 100.0) * (1.013 / MAX(1.0, x_State[3]))));
+
+(* Active Chamber Fluid Volume Kinematics accounting for stroke position *)
+rTotalChamberVolume_FL_liters := rDeadVolume_FL_liters + ((rCushionPos_FL_mm * 0.10) * (rPistonArea_cm2 * 0.0010));
+rTotalChamberVolume_FR_liters := rDeadVolume_FR_liters + ((rCushionPos_FR_mm * 0.10) * (rPistonArea_cm2 * 0.0010));
+rTotalChamberVolume_RL_liters := rDeadVolume_RL_liters + ((rCushionPos_RL_mm * 0.10) * (rPistonArea_cm2 * 0.0010));
+rTotalChamberVolume_RR_liters := rDeadVolume_RR_liters + ((rCushionPos_RR_mm * 0.10) * (rPistonArea_cm2 * 0.0010));
+
+(* Bolster 4-Corner Anti-Cocking Level Differential Kinematics *)
+rCushionLevel_PitchTilt_mm := ((rCushionPos_FL_mm + rCushionPos_FR_mm) - (rCushionPos_RL_mm + rCushionPos_RR_mm)) * 0.50;
+rCushionLevel_RollTilt_mm  := ((rCushionPos_FL_mm + rCushionPos_RL_mm) - (rCushionPos_FR_mm + rCushionPos_RR_mm)) * 0.50;
+
+(* ------------------------------------------------------------------------- *)
+(* Fluid-Power Valve Orifice Flow Dynamics (Turbulent Bernoulli Throttle)   *)
+(* Q = C_d * A_v * SQRT(2 * Delta_P / rho)                                   *)
+(* ------------------------------------------------------------------------- *)
+(* FL Valve Flow [L/min] *)
+rDeltaP_Bar := ABS(rHydraulicSupplyPressure_bar - x_State[0]);
+IF rDeltaP_Bar < 0.10 THEN rDeltaP_Bar := 0.10; END_IF;
+rInstantaneousValveFlow_FL_lpm := (rValveDischargeCoeff * (rMaxValveOrificeArea_mm2 * (u_Input[0] / 100.0) * 1.0E-6)
+                                 * SQRT((2.0 * (rDeltaP_Bar * 1.0E5)) / rFluidDensity_kg_m3)) * 60000.0;
+
+(* FR Valve Flow [L/min] *)
+rDeltaP_Bar := ABS(rHydraulicSupplyPressure_bar - x_State[1]);
+IF rDeltaP_Bar < 0.10 THEN rDeltaP_Bar := 0.10; END_IF;
+rInstantaneousValveFlow_FR_lpm := (rValveDischargeCoeff * (rMaxValveOrificeArea_mm2 * (u_Input[1] / 100.0) * 1.0E-6)
+                                 * SQRT((2.0 * (rDeltaP_Bar * 1.0E5)) / rFluidDensity_kg_m3)) * 60000.0;
+
+(* RL Valve Flow [L/min] *)
+rDeltaP_Bar := ABS(rHydraulicSupplyPressure_bar - x_State[2]);
+IF rDeltaP_Bar < 0.10 THEN rDeltaP_Bar := 0.10; END_IF;
+rInstantaneousValveFlow_RL_lpm := (rValveDischargeCoeff * (rMaxValveOrificeArea_mm2 * (u_Input[2] / 100.0) * 1.0E-6)
+                                 * SQRT((2.0 * (rDeltaP_Bar * 1.0E5)) / rFluidDensity_kg_m3)) * 60000.0;
+
+(* RR Valve Flow [L/min] *)
+rDeltaP_Bar := ABS(rHydraulicSupplyPressure_bar - x_State[3]);
+IF rDeltaP_Bar < 0.10 THEN rDeltaP_Bar := 0.10; END_IF;
+rInstantaneousValveFlow_RR_lpm := (rValveDischargeCoeff * (rMaxValveOrificeArea_mm2 * (u_Input[3] / 100.0) * 1.0E-6)
+                                 * SQRT((2.0 * (rDeltaP_Bar * 1.0E5)) / rFluidDensity_kg_m3)) * 60000.0;
+
+(* Total Instantaneous Throttle Thermal Dissipation Power [kW] *)
+rThermalPowerDissipation_kW := ((rInstantaneousValveFlow_FL_lpm * ABS(rHydraulicSupplyPressure_bar - x_State[0]))
+                              + (rInstantaneousValveFlow_FR_lpm * ABS(rHydraulicSupplyPressure_bar - x_State[1]))
+                              + (rInstantaneousValveFlow_RL_lpm * ABS(rHydraulicSupplyPressure_bar - x_State[2]))
+                              + (rInstantaneousValveFlow_RR_lpm * ABS(rHydraulicSupplyPressure_bar - x_State[3]))) / 600.0;
+
+(* Upright Tie Rod Mechanical Stress & Structural Elongation *)
+(* Total Tie Rod Net Steel Cross-Section Area (4 Tie Rods) [mm2] *)
+rTieRodNominalStress_MPa := (rTotalVotedTonnage_kN * 1000.0) / (4.0 * (3.14159265 * 0.250 * (rTieRodDiameter_mm * rTieRodDiameter_mm)));
+rTieRodElongation_mm := (rTieRodNominalStress_MPa / (rModulusElasticitySteel_GPa * 1000.0)) * rTieRodLength_mm;
+"""
+    parts.append(phase2)
+
+    # -------------------------------------------------------------------------
+    # CODE BODY: PHASE 3 — RECEDING HORIZON MPC WITH PGD
+    # -------------------------------------------------------------------------
+    phase3 = """
+(*
+====================================================================================================
+PHASE 3: RECEDING-HORIZON MPC OPTIMIZATION WITH PGD & SLEW LIMITS
+====================================================================================================
+Receding-Horizon Model Predictive Control unrolled over a 10-step prediction horizon (N=10).
+The objective function penalizes tracking errors against the recipe drawing force profile,
+minimizes control effort, and enforces valve spool rate limits:
+    J = Sum_{k=0}^{N-1} [ e_k^T Q e_k + u_k^T R u_k + Delta_u_k^T S Delta_u_k ] + e_N^T P e_N
+Projected Gradient Descent (PGD) evaluates the adjoint costate vector backward in time:
+    lambda_k = A^T * lambda_{k+1} + 2 * Q * (x_k - r_k)
+and projects actuator moves within physical valve bounds [0.0% .. 100.0%] subject to slew rate limits.
+*)
+
+(* Generate Reference Trajectory across the 10-step prediction horizon *)
+FOR iHorizonStep := 0 TO N_HORIZON DO
+    (* Calculate target pressure per cylinder based on nominal blankholder recipe *)
+    rTempSum := (rTargetBlankHolderForce_kN / 4.0) / (rPistonArea_cm2 * 0.010);
+    IF rTempSum < 15.0 THEN
+        rTempSum := 15.0; (* Pre-charge floor pressure [bar] *)
+    ELSIF rTempSum > 300.0 THEN
+        rTempSum := 300.0; (* Hydraulic ceiling limit [bar] *)
+    END_IF;
+
+    (* Apply asymmetric tooling offset compensation to balance anticipated drawing draw-in *)
+    r_MPC_Ref[iHorizonStep, 0] := rTempSum * 1.050; (* FL bias *)
+    r_MPC_Ref[iHorizonStep, 1] := rTempSum * 0.950; (* FR bias *)
+    r_MPC_Ref[iHorizonStep, 2] := rTempSum * 1.020; (* RL bias *)
+    r_MPC_Ref[iHorizonStep, 3] := rTempSum * 0.980; (* RR bias *)
+END_FOR;
+
+(* Initialize MPC Predicted State at step 0 with validated state vector *)
+x_MPC_Pred[0, 0] := x_State[0];
+x_MPC_Pred[0, 1] := x_State[1];
+x_MPC_Pred[0, 2] := x_State[2];
+x_MPC_Pred[0, 3] := x_State[3];
+
+(* Seed initial control trajectory from previous solution warm start *)
+FOR iHorizonStep := 0 TO 8 DO
+    u_MPC_Pred[iHorizonStep, 0] := u_MPC_Pred[iHorizonStep + 1, 0];
+    u_MPC_Pred[iHorizonStep, 1] := u_MPC_Pred[iHorizonStep + 1, 1];
+    u_MPC_Pred[iHorizonStep, 2] := u_MPC_Pred[iHorizonStep + 1, 2];
+    u_MPC_Pred[iHorizonStep, 3] := u_MPC_Pred[iHorizonStep + 1, 3];
+END_FOR;
+u_MPC_Pred[9, 0] := u_MPC_Pred[8, 0];
+u_MPC_Pred[9, 1] := u_MPC_Pred[8, 1];
+u_MPC_Pred[9, 2] := u_MPC_Pred[8, 2];
+u_MPC_Pred[9, 3] := u_MPC_Pred[8, 3];
+
+(* ------------------------------------------------------------------------- *)
+(* Projected Gradient Descent Optimization Loops (MAX_PGD_ITER = 3)          *)
+(* ------------------------------------------------------------------------- *)
+FOR iIter := 1 TO MAX_PGD_ITER DO
+
+    (* Step 1: Forward State Trajectory Simulation over N=10 Horizon *)
+    FOR iHorizonStep := 0 TO 9 DO
+        FOR iRow := 0 TO 3 DO
+            rTempSum := (A_Matrix[iRow, 0] * x_MPC_Pred[iHorizonStep, 0])
+                      + (A_Matrix[iRow, 1] * x_MPC_Pred[iHorizonStep, 1])
+                      + (A_Matrix[iRow, 2] * x_MPC_Pred[iHorizonStep, 2])
+                      + (A_Matrix[iRow, 3] * x_MPC_Pred[iHorizonStep, 3])
+                      + (B_Matrix[iRow, 0] * u_MPC_Pred[iHorizonStep, 0])
+                      + (B_Matrix[iRow, 1] * u_MPC_Pred[iHorizonStep, 1])
+                      + (B_Matrix[iRow, 2] * u_MPC_Pred[iHorizonStep, 2])
+                      + (B_Matrix[iRow, 3] * u_MPC_Pred[iHorizonStep, 3]);
+
+            (* Hydraulic safety physical state saturation *)
+            IF rTempSum < 5.0 THEN
+                rTempSum := 5.0;
+            ELSIF rTempSum > 330.0 THEN
+                rTempSum := 330.0;
+            END_IF;
+            x_MPC_Pred[iHorizonStep + 1, iRow] := rTempSum;
+        END_FOR;
+    END_FOR;
+
+    (* Step 2: Backward Adjoint Costate Vector Calculation *)
+    (* Terminal Costate: lambda_N = 2 * P * (x_N - r_N) *)
+    FOR iRow := 0 TO 3 DO
+        lambda_Costate[10, iRow] := 2.0 * P_Terminal[iRow] * (x_MPC_Pred[10, iRow] - r_MPC_Ref[10, iRow]);
+    END_FOR;
+
+    (* Recursive Backward Propagation: lambda_k = A^T * lambda_{k+1} + 2 * Q * (x_k - r_k) *)
+    FOR iHorizonStep := 9 TO 0 BY -1 DO
+        FOR iRow := 0 TO 3 DO
+            rTempSum := (A_Matrix[0, iRow] * lambda_Costate[iHorizonStep + 1, 0])
+                      + (A_Matrix[1, iRow] * lambda_Costate[iHorizonStep + 1, 1])
+                      + (A_Matrix[2, iRow] * lambda_Costate[iHorizonStep + 1, 2])
+                      + (A_Matrix[3, iRow] * lambda_Costate[iHorizonStep + 1, 3])
+                      + (2.0 * Q_Weight[iRow] * (x_MPC_Pred[iHorizonStep, iRow] - r_MPC_Ref[iHorizonStep, iRow]));
+            lambda_Costate[iHorizonStep, iRow] := rTempSum;
+        END_FOR;
+    END_FOR;
+
+    (* Step 3: Gradient Evaluation and Projected Gradient Descent Step *)
+    FOR iHorizonStep := 0 TO 9 DO
+        FOR iCol := 0 TO 3 DO
+            (* Gradient of stage cost: grad = 2*R*u + B^T * lambda_{k+1} + 2*S*(u_k - u_{k-1}) *)
+            IF iHorizonStep = 0 THEN
+                rTempDelta := u_MPC_Pred[0, iCol] - u_Prev[iCol];
+            ELSE
+                rTempDelta := u_MPC_Pred[iHorizonStep, iCol] - u_MPC_Pred[iHorizonStep - 1, iCol];
+            END_IF;
+
+            rTempGrad := (2.0 * R_Weight[iCol] * u_MPC_Pred[iHorizonStep, iCol])
+                       + (B_Matrix[0, iCol] * lambda_Costate[iHorizonStep + 1, 0])
+                       + (B_Matrix[1, iCol] * lambda_Costate[iHorizonStep + 1, 1])
+                       + (B_Matrix[2, iCol] * lambda_Costate[iHorizonStep + 1, 2])
+                       + (B_Matrix[3, iCol] * lambda_Costate[iHorizonStep + 1, 3])
+                       + (2.0 * S_RateWeight[iCol] * rTempDelta);
+
+            u_Gradient[iHorizonStep, iCol] := rTempGrad;
+
+            (* Update control input along negative gradient direction *)
+            u_MPC_Pred[iHorizonStep, iCol] := u_MPC_Pred[iHorizonStep, iCol] - (rStepSize_Alpha * rTempGrad);
+
+            (* Project onto convex control admissible set: 0.0% to 100.0% *)
+            IF u_MPC_Pred[iHorizonStep, iCol] < 0.0 THEN
+                u_MPC_Pred[iHorizonStep, iCol] := 0.0;
+            ELSIF u_MPC_Pred[iHorizonStep, iCol] > 100.0 THEN
+                u_MPC_Pred[iHorizonStep, iCol] := 100.0;
+            END_IF;
+        END_FOR;
+    END_FOR;
+
+END_FOR;
+
+(* Apply First Horizon Control Move u_0 with Maximum Slew Rate Enforcement *)
+rMaxDeltaValve := rMaxValveSlew_pct_per_ms * (rCycleTime_s * 1000.0);
+
+FOR iChannel := 0 TO 3 DO
+    rTempDelta := u_MPC_Pred[0, iChannel] - u_Prev[iChannel];
+    IF rTempDelta > rMaxDeltaValve THEN
+        u_Cmd[iChannel] := u_Prev[iChannel] + rMaxDeltaValve;
+    ELSIF rTempDelta < -rMaxDeltaValve THEN
+        u_Cmd[iChannel] := u_Prev[iChannel] - rMaxDeltaValve;
+    ELSE
+        u_Cmd[iChannel] := u_MPC_Pred[0, iChannel];
+    END_IF;
+
+    (* Absolute hardware spool safety clamps *)
+    IF u_Cmd[iChannel] < 0.0 THEN
+        u_Cmd[iChannel] := 0.0;
+    ELSIF u_Cmd[iChannel] > 100.0 THEN
+        u_Cmd[iChannel] := 100.0;
+    END_IF;
+END_FOR;
+"""
+    parts.append(phase3)
+
+    # -------------------------------------------------------------------------
+    # CODE BODY: PHASE 4 — 14-STAGE DETERMINISTIC PACKML FSM
+    # -------------------------------------------------------------------------
+    phase4 = """
+(*
+====================================================================================================
+PHASE 4: 14-STAGE DETERMINISTIC PRODUCTION FINITE STATE MACHINE (ISA-TR88 PackML)
+====================================================================================================
+Governs the complete cyber-physical stamping press cycle:
+- Top Dead Center (TDC) rest hold, safety perimeter and accumulator verification
+- Pre-acceleration cushion synchronization matching downward punch velocity
+- Rapid servo slide approach under 5th-order jerk-limited polynomial curve
+- High-tonnage deep drawing forming with dynamic 4-cylinder eccentric load balancing
+- Bottom Dead Center (BDC) coining dwell (180 deg crank angle)
+- Fast controlled hydraulic decompression venting
+- Cushion hold-down and controlled part stripping lift
+- Part transfer presentation and rapid regenerative slide ascent to TDC
+*)
+
+(* Global Fault Trip Condition *)
+IF (bAlarm_Press_FL_HH OR bAlarm_Press_FR_HH OR bAlarm_Press_RL_HH OR bAlarm_Press_RR_HH
+    OR bAlarm_Tonnage_HH OR bAlarm_Tilt_Pitch_HH OR bAlarm_Tilt_Roll_HH
+    OR bAlarm_SupplyPress_LL OR bAlarm_OilTemp_HH OR (NOT bEmergencyStopOk)) THEN
+    iPressFSM_State := STATE_EMERGENCY_FAULT_HOLD;
+END_IF;
+
+(* Advance active state residency timer *)
+rStateTimer_s := rStateTimer_s + rCycleTime_s;
+
+CASE iPressFSM_State OF
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 10: TOP DEAD CENTER HOLD (TDC PARK)                             *)
+    (* --------------------------------------------------------------------- *)
+    STATE_TDC_HOLD:
+        bReadyForCycle := bSafetyGateClosed AND bEmergencyStopOk AND (rHydraulicSupplyPressure_bar >= 220.0);
+        bCycleActive := FALSE;
+        bStrokeCompleted := FALSE;
+        bEmergencyStopTriggered := FALSE;
+
+        (* Reset cycle peak telemetry accumulators *)
+        rCycleTonnagePeak_kN := 0.0;
+        rCycleMinHydraulicSupply_bar := rHydraulicSupplyPressure_bar;
+        rCycleMaxEccentricPitch_mrad := 0.0;
+        rCycleMaxEccentricRoll_mrad := 0.0;
+
+        (* Servo slide stationary holding position at TDC *)
+        rSlideVelocitySetpoint_pct := 0.0;
+        rSlideBrakeCommand_pct := 100.0; (* Mechanical holding brake locked *)
+
+        (* Cushion cylinders retracted against upper mechanical bed stop *)
+        rServoValveCmd_FL_pct := 5.0;
+        rServoValveCmd_FR_pct := 5.0;
+        rServoValveCmd_RL_pct := 5.0;
+        rServoValveCmd_RR_pct := 5.0;
+
+        (* Manual Jog Handling while at TDC in Setup Mode *)
+        IF bManualJogForward AND (NOT bAutoCycleStart) AND bSafetyGateClosed THEN
+            rSlideVelocitySetpoint_pct := 5.0; (* 5% crawl descent *)
+            rSlideBrakeCommand_pct := 0.0;
+        ELSIF bManualJogReverse AND (NOT bAutoCycleStart) AND bSafetyGateClosed THEN
+            rSlideVelocitySetpoint_pct := -5.0; (* 5% crawl ascent *)
+            rSlideBrakeCommand_pct := 0.0;
+        END_IF;
+
+        IF bEnable AND bAutoCycleStart AND bReadyForCycle THEN
+            rStateTimer_s := 0.0;
+            rCycleDurationTimer_s := 0.0;
+            iPressFSM_State := STATE_SAFETY_INTERLOCK_VERIFY;
+        ELSE
+            iPressFSM_State := STATE_TDC_HOLD;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 12: SAFETY INTERLOCK AND HYDRAULIC ACCUMULATOR VERIFICATION     *)
+    (* --------------------------------------------------------------------- *)
+    STATE_SAFETY_INTERLOCK_VERIFY:
+        bReadyForCycle := TRUE;
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 0.0;
+        rSlideBrakeCommand_pct := 100.0;
+
+        (* In-die laser sensor blank nesting verification *)
+        bPartSeatedConfirmed := (ABS(rDieProtection_LaserDistance_mm - 50.0) <= rDieProtectionTolerance_mm);
+
+        (* Confirm accumulator bank charged to operational threshold *)
+        IF (rHydraulicSupplyPressure_bar >= 240.0) AND (rHydraulicOilTemp_DegC >= 25.0) AND (rHydraulicOilTemp_DegC <= 60.0) AND bPartSeatedConfirmed THEN
+            IF rStateTimer_s >= 0.050 THEN
+                rStateTimer_s := 0.0;
+                iPressFSM_State := STATE_PRE_ACCELERATION_SYNC;
+            ELSE
+                iPressFSM_State := STATE_SAFETY_INTERLOCK_VERIFY;
+            END_IF;
+        ELSE
+            IF rStateTimer_s >= 2.0 THEN
+                iPressFSM_State := STATE_EMERGENCY_FAULT_HOLD;
+            ELSE
+                iPressFSM_State := STATE_SAFETY_INTERLOCK_VERIFY;
+            END_IF;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 15: CUSHION PRE-ACCELERATION SYNCHRONIZATION                    *)
+    (* Pre-accelerate cushion cylinders downward prior to upper punch impact  *)
+    (* to eliminate violent metal shock and acoustic bang at touch.          *)
+    (* --------------------------------------------------------------------- *)
+    STATE_PRE_ACCELERATION_SYNC:
+        bCycleActive := TRUE;
+        rSlideBrakeCommand_pct := 0.0; (* Release holding brakes *)
+        rSlideVelocitySetpoint_pct := 35.0; (* Initial slide downward descent *)
+
+        (* Cushion downward pre-stroke velocity tracking *)
+        rServoValveCmd_FL_pct := 25.0;
+        rServoValveCmd_FR_pct := 25.0;
+        rServoValveCmd_RL_pct := 25.0;
+        rServoValveCmd_RR_pct := 25.0;
+
+        IF (rSlidePosition_Actual_mm <= (rTouchPoint_mm + rCushionPreAccelerationTravel_mm)) OR (rStateTimer_s >= 0.400) THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_RAPID_APPROACH;
+        ELSE
+            iPressFSM_State := STATE_PRE_ACCELERATION_SYNC;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 20: RAPID DESCENT APPROACH                                      *)
+    (* 5th-order jerk-limited trajectory profile descending toward blank     *)
+    (* --------------------------------------------------------------------- *)
+    STATE_RAPID_APPROACH:
+        bCycleActive := TRUE;
+        rProfile_T := 0.650;
+        rProfile_tau := MIN(1.0, MAX(0.0, rStateTimer_s / rProfile_T));
+        (* 5th-order polynomial: s(tau) = 10*tau^3 - 15*tau^4 + 6*tau^5 *)
+        rSlideSpeedRef_mms := 400.0 * ((10.0 * rProfile_tau * rProfile_tau * rProfile_tau)
+                                     - (15.0 * rProfile_tau * rProfile_tau * rProfile_tau * rProfile_tau)
+                                     + (6.0 * rProfile_tau * rProfile_tau * rProfile_tau * rProfile_tau * rProfile_tau));
+        rSlideVelocitySetpoint_pct := MIN(100.0, (rSlideSpeedRef_mms / 500.0) * 100.0);
+
+        rServoValveCmd_FL_pct := 20.0;
+        rServoValveCmd_FR_pct := 20.0;
+        rServoValveCmd_RL_pct := 20.0;
+        rServoValveCmd_RR_pct := 20.0;
+
+        IF (rSlidePosition_Actual_mm <= (rTouchPoint_mm + 15.0)) OR (rProfile_tau >= 1.0) THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_DIE_ENGAGEMENT_TOUCH;
+        ELSE
+            iPressFSM_State := STATE_RAPID_APPROACH;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 25: DIE ENGAGEMENT TOUCH IMPACT TRANSITION                      *)
+    (* Synchronize punch velocity to match blank holder cushion precisely    *)
+    (* --------------------------------------------------------------------- *)
+    STATE_DIE_ENGAGEMENT_TOUCH:
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 20.0; (* Decelerate to soft impact velocity *)
+
+        (* Pre-load cushion cylinders to recipe contact pressure *)
+        rServoValveCmd_FL_pct := 40.0;
+        rServoValveCmd_FR_pct := 40.0;
+        rServoValveCmd_RL_pct := 40.0;
+        rServoValveCmd_RR_pct := 40.0;
+
+        IF (rTotalVotedTonnage_kN >= 250.0) OR (rSlidePosition_Actual_mm <= rTouchPoint_mm) OR (rStateTimer_s >= 0.150) THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_TONNAGE_FORMING;
+        ELSE
+            iPressFSM_State := STATE_DIE_ENGAGEMENT_TOUCH;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 30: HIGH-TONNAGE FORMING WITH DYNAMIC ECCENTRIC TILT BALANCING   *)
+    (* Main deep drawing stroke: punch draws sheet metal into lower die      *)
+    (* MPC actively modulates 4 Moog valves to counteract eccentric moments  *)
+    (* --------------------------------------------------------------------- *)
+    STATE_TONNAGE_FORMING:
+        bCycleActive := TRUE;
+        rFormingTravel_mm := rTouchPoint_mm - rSlidePosition_Actual_mm;
+        rSlideVelocitySetpoint_pct := 45.0; (* Controlled constant draw velocity *)
+
+        (* Direct assignment of MPC projected control commands with tilt feedforward *)
+        rServoValveCmd_FL_pct := u_Cmd[0] + (rEccentricTilt_Pitch_mrad * 3.50) + (rEccentricTilt_Roll_mrad * 2.80);
+        rServoValveCmd_FR_pct := u_Cmd[1] + (rEccentricTilt_Pitch_mrad * 3.50) - (rEccentricTilt_Roll_mrad * 2.80);
+        rServoValveCmd_RL_pct := u_Cmd[2] - (rEccentricTilt_Pitch_mrad * 3.50) + (rEccentricTilt_Roll_mrad * 2.80);
+        rServoValveCmd_RR_pct := u_Cmd[3] - (rEccentricTilt_Pitch_mrad * 3.50) - (rEccentricTilt_Roll_mrad * 2.80);
+
+        (* Clamp valve commands within safe hardware limits *)
+        rServoValveCmd_FL_pct := MIN(100.0, MAX(0.0, rServoValveCmd_FL_pct));
+        rServoValveCmd_FR_pct := MIN(100.0, MAX(0.0, rServoValveCmd_FR_pct));
+        rServoValveCmd_RL_pct := MIN(100.0, MAX(0.0, rServoValveCmd_RL_pct));
+        rServoValveCmd_RR_pct := MIN(100.0, MAX(0.0, rServoValveCmd_RR_pct));
+
+        (* Peak Telemetry Tracking *)
+        IF rTotalVotedTonnage_kN > rCycleTonnagePeak_kN THEN
+            rCycleTonnagePeak_kN := rTotalVotedTonnage_kN;
+        END_IF;
+        IF rHydraulicSupplyPressure_bar < rCycleMinHydraulicSupply_bar THEN
+            rCycleMinHydraulicSupply_bar := rHydraulicSupplyPressure_bar;
+        END_IF;
+        IF ABS(rEccentricTilt_Pitch_mrad) > rCycleMaxEccentricPitch_mrad THEN
+            rCycleMaxEccentricPitch_mrad := ABS(rEccentricTilt_Pitch_mrad);
+        END_IF;
+        IF ABS(rEccentricTilt_Roll_mrad) > rCycleMaxEccentricRoll_mrad THEN
+            rCycleMaxEccentricRoll_mrad := ABS(rEccentricTilt_Roll_mrad);
+        END_IF;
+
+        IF (rEccentricCrankAngle_Deg >= 178.0) OR (rSlidePosition_Actual_mm <= (rBottomDeadCenter_mm + 2.0)) THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_BDC_BOTTOM_DEAD_CENTER;
+        ELSE
+            iPressFSM_State := STATE_TONNAGE_FORMING;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 35: BOTTOM DEAD CENTER (BDC) COINING SIZING DWELL               *)
+    (* Hold full coining tonnage for 35 ms to calibrate panel dimensions     *)
+    (* --------------------------------------------------------------------- *)
+    STATE_BDC_BOTTOM_DEAD_CENTER:
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 0.0; (* Zero forward velocity at kinematic reversal *)
+
+        rServoValveCmd_FL_pct := u_Cmd[0];
+        rServoValveCmd_FR_pct := u_Cmd[1];
+        rServoValveCmd_RL_pct := u_Cmd[2];
+        rServoValveCmd_RR_pct := u_Cmd[3];
+
+        IF (rStateTimer_s >= 0.035) OR (rEccentricCrankAngle_Deg >= 182.0) THEN
+            rStateTimer_s := 0.0;
+            rDecompressionTimer_s := 0.0;
+            iPressFSM_State := STATE_DECOMPRESSION_RELIEF;
+        ELSE
+            iPressFSM_State := STATE_BDC_BOTTOM_DEAD_CENTER;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 40: FAST CONTROLLED DECOMPRESSION RELIEF                        *)
+    (* Decompress 4 cushion cylinders from 280 bar to 15 bar in 25 ms        *)
+    (* to avoid catastrophic reverse hydraulic shock and pipe rupture.       *)
+    (* --------------------------------------------------------------------- *)
+    STATE_DECOMPRESSION_RELIEF:
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 15.0; (* Slide begins slow ascent *)
+        rDecompressionTimer_s := rDecompressionTimer_s + rCycleTime_s;
+
+        (* Open proportional relief path in controlled fashion *)
+        rServoValveCmd_FL_pct := 80.0;
+        rServoValveCmd_FR_pct := 80.0;
+        rServoValveCmd_RL_pct := 80.0;
+        rServoValveCmd_RR_pct := 80.0;
+
+        IF (rVoted_FL_Press_bar <= 25.0) AND (rVoted_FR_Press_bar <= 25.0) AND (rVoted_RL_Press_bar <= 25.0) AND (rVoted_RR_Press_bar <= 25.0) THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_CUSHION_HOLD_POSITION;
+        ELSIF rDecompressionTimer_s >= 0.045 THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_CUSHION_HOLD_POSITION;
+        ELSE
+            iPressFSM_State := STATE_DECOMPRESSION_RELIEF;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 45: CUSHION HOLD AT BOTTOM TRAVEL                               *)
+    (* Lock cushion at bottom dead travel while slide punch retracts upward  *)
+    (* --------------------------------------------------------------------- *)
+    STATE_CUSHION_HOLD_POSITION:
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 50.0; (* Slide accelerates upward *)
+
+        (* Maintain low hold-down pressure *)
+        rServoValveCmd_FL_pct := 10.0;
+        rServoValveCmd_FR_pct := 10.0;
+        rServoValveCmd_RL_pct := 10.0;
+        rServoValveCmd_RR_pct := 10.0;
+
+        IF (rSlidePosition_Actual_mm >= (rBottomDeadCenter_mm + 120.0)) OR (rStateTimer_s >= 0.250) THEN
+            rStateTimer_s := 0.0;
+            rStrippingTimer_s := 0.0;
+            iPressFSM_State := STATE_CONTROLLED_STRIP;
+        ELSE
+            iPressFSM_State := STATE_CUSHION_HOLD_POSITION;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 50: CONTROLLED PART STRIPPING FROM DIE CAVITY                   *)
+    (* Cushion gently lifts blank holder at 50 mm/s stripping panel          *)
+    (* --------------------------------------------------------------------- *)
+    STATE_CONTROLLED_STRIP:
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 70.0;
+        rStrippingTimer_s := rStrippingTimer_s + rCycleTime_s;
+
+        (* Controlled cushion lift flow *)
+        rServoValveCmd_FL_pct := 45.0;
+        rServoValveCmd_FR_pct := 45.0;
+        rServoValveCmd_RL_pct := 45.0;
+        rServoValveCmd_RR_pct := 45.0;
+
+        IF (rCushionMeanDisplacement_mm >= -5.0) OR (rStrippingTimer_s >= 0.450) THEN
+            rStateTimer_s := 0.0;
+            rEjectionTimer_s := 0.0;
+            iPressFSM_State := STATE_PART_LIFT_EJECTION;
+        ELSE
+            iPressFSM_State := STATE_CONTROLLED_STRIP;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 55: PART LIFT EJECTION PRESENTATION                             *)
+    (* Auxiliary lifters present stamping to crossbar automation grippers    *)
+    (* --------------------------------------------------------------------- *)
+    STATE_PART_LIFT_EJECTION:
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 85.0;
+        rEjectionTimer_s := rEjectionTimer_s + rCycleTime_s;
+
+        rServoValveCmd_FL_pct := 10.0;
+        rServoValveCmd_FR_pct := 10.0;
+        rServoValveCmd_RL_pct := 10.0;
+        rServoValveCmd_RR_pct := 10.0;
+
+        IF (rDieProtection_LaserDistance_mm >= 45.0) OR (rEjectionTimer_s >= 0.200) THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_RETURN_ASCENT;
+        ELSE
+            iPressFSM_State := STATE_PART_LIFT_EJECTION;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 60: RAPID SLIDE RETURN ASCENT                                   *)
+    (* Twin S120 servo motors drive slide to maximum rated velocity (500mm/s)*)
+    (* --------------------------------------------------------------------- *)
+    STATE_RETURN_ASCENT:
+        bCycleActive := TRUE;
+        rSlideVelocitySetpoint_pct := 100.0; (* Full speed upward return *)
+
+        rServoValveCmd_FL_pct := 5.0;
+        rServoValveCmd_FR_pct := 5.0;
+        rServoValveCmd_RL_pct := 5.0;
+        rServoValveCmd_RR_pct := 5.0;
+
+        IF (rSlidePosition_Actual_mm >= (rSlideStrokeLength_mm - 60.0)) OR (rEccentricCrankAngle_Deg >= 340.0) THEN
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_CYCLE_DECELERATION_STOP;
+        ELSE
+            iPressFSM_State := STATE_RETURN_ASCENT;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 65: CYCLE REGENERATIVE DECELERATION AND STOP AT TDC             *)
+    (* Smooth deceleration to zero velocity, parking precisely at 0.00 deg   *)
+    (* --------------------------------------------------------------------- *)
+    STATE_CYCLE_DECELERATION_STOP:
+        bCycleActive := TRUE;
+        rProfile_T := 0.350;
+        rProfile_tau := MIN(1.0, MAX(0.0, rStateTimer_s / rProfile_T));
+        rSlideVelocitySetpoint_pct := MAX(0.0, 100.0 * (1.0 - rProfile_tau));
+
+        rServoValveCmd_FL_pct := 0.0;
+        rServoValveCmd_FR_pct := 0.0;
+        rServoValveCmd_RL_pct := 0.0;
+        rServoValveCmd_RR_pct := 0.0;
+
+        IF (rProfile_tau >= 1.0) OR (rSlidePosition_Actual_mm >= (rSlideStrokeLength_mm - 2.0)) THEN
+            bStrokeCompleted := TRUE;
+            bCycleActive := FALSE;
+            rStateTimer_s := 0.0;
+            iPressFSM_State := STATE_TDC_HOLD;
+        ELSE
+            iPressFSM_State := STATE_CYCLE_DECELERATION_STOP;
+        END_IF;
+
+    (* --------------------------------------------------------------------- *)
+    (* STATE 99: EMERGENCY FAULT HOLD LOCK                                   *)
+    (* Safe state: de-energize proportional valves, apply mechanical brakes  *)
+    (* --------------------------------------------------------------------- *)
+    STATE_EMERGENCY_FAULT_HOLD:
+        bReadyForCycle := FALSE;
+        bCycleActive := FALSE;
+        bEmergencyStopTriggered := TRUE;
+        rSlideVelocitySetpoint_pct := 0.0;
+        rSlideBrakeCommand_pct := 100.0; (* Full mechanical safety brake lock *)
+
+        (* Moog proportional valves command zero flow fail-safe *)
+        rServoValveCmd_FL_pct := 0.0;
+        rServoValveCmd_FR_pct := 0.0;
+        rServoValveCmd_RL_pct := 0.0;
+        rServoValveCmd_RR_pct := 0.0;
+
+        IF bResetAlarms AND bSafetyGateClosed AND bEmergencyStopOk AND (NOT bAlarm_Press_FL_HH) AND (NOT bAlarm_Press_FR_HH) AND (NOT bAlarm_Press_RL_HH) AND (NOT bAlarm_Press_RR_HH) AND (NOT bAlarm_Tonnage_HH) THEN
+            rStateTimer_s := 0.0;
+            bEmergencyStopTriggered := FALSE;
+            iPressFSM_State := STATE_TDC_HOLD;
+        ELSE
+            iPressFSM_State := STATE_EMERGENCY_FAULT_HOLD;
+        END_IF;
+
+ELSE
+    (* Fallback failsafe trap *)
+    iPressFSM_State := STATE_EMERGENCY_FAULT_HOLD;
+END_CASE;
+"""
+    parts.append(phase4)
+
+    # -------------------------------------------------------------------------
+    # CODE BODY: PHASE 5 — ISA-18.2 ALARMS & BIT-PACKED STATUS WORDS
+    # -------------------------------------------------------------------------
+    phase5 = """
+(*
+====================================================================================================
+PHASE 5: ISA-18.2 MULTI-TIER ALARMS & 32-BIT BIT-PACKED STATUS WORDS
+====================================================================================================
+Rigorous implementation of ANSI/ISA-18.2 alarm management with deadband hysteresis:
+- High-High (HH) Critical Trip: Immediate press cycle interrupt and valve shutoff
+- High (H) Warning: Non-latching telemetry advisory indicating process excursion
+- Low (L) Warning: Pressure or temperature falling below nominal control envelope
+- Low-Low (LL) Critical Trip: Immediate hydraulic cavitation prevention shutdown
+- 5.0 bar / 20.0 kN / 0.05 mrad deadband hysteresis prevents chatter at trip boundaries.
+All status and alarm bits are packed into standard 32-bit DWORDs for SCADA/MES polling.
+*)
+
+(* ------------------------------------------------------------------------- *)
+(* FL Cylinder Pressure Alarms with Deadband Hysteresis                      *)
+(* ------------------------------------------------------------------------- *)
+IF rVoted_FL_Press_bar >= rPress_HH_Limit_bar THEN
+    bAlarm_Press_FL_HH := TRUE;
+ELSIF rVoted_FL_Press_bar <= (rPress_HH_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_FL_HH := FALSE;
+END_IF;
+
+IF rVoted_FL_Press_bar >= rPress_H_Limit_bar THEN
+    bAlarm_Press_FL_H := TRUE;
+ELSIF rVoted_FL_Press_bar <= (rPress_H_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_FL_H := FALSE;
+END_IF;
+
+IF rVoted_FL_Press_bar <= rPress_LL_Limit_bar THEN
+    bAlarm_Press_FL_LL := TRUE;
+ELSIF rVoted_FL_Press_bar >= (rPress_LL_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_FL_LL := FALSE;
+END_IF;
+
+IF rVoted_FL_Press_bar <= rPress_L_Limit_bar THEN
+    bAlarm_Press_FL_L := TRUE;
+ELSIF rVoted_FL_Press_bar >= (rPress_L_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_FL_L := FALSE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* FR Cylinder Pressure Alarms with Deadband Hysteresis                      *)
+(* ------------------------------------------------------------------------- *)
+IF rVoted_FR_Press_bar >= rPress_HH_Limit_bar THEN
+    bAlarm_Press_FR_HH := TRUE;
+ELSIF rVoted_FR_Press_bar <= (rPress_HH_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_FR_HH := FALSE;
+END_IF;
+
+IF rVoted_FR_Press_bar >= rPress_H_Limit_bar THEN
+    bAlarm_Press_FR_H := TRUE;
+ELSIF rVoted_FR_Press_bar <= (rPress_H_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_FR_H := FALSE;
+END_IF;
+
+IF rVoted_FR_Press_bar <= rPress_LL_Limit_bar THEN
+    bAlarm_Press_FR_LL := TRUE;
+ELSIF rVoted_FR_Press_bar >= (rPress_LL_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_FR_LL := FALSE;
+END_IF;
+
+IF rVoted_FR_Press_bar <= rPress_L_Limit_bar THEN
+    bAlarm_Press_FR_L := TRUE;
+ELSIF rVoted_FR_Press_bar >= (rPress_L_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_FR_L := FALSE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* RL Cylinder Pressure Alarms with Deadband Hysteresis                      *)
+(* ------------------------------------------------------------------------- *)
+IF rVoted_RL_Press_bar >= rPress_HH_Limit_bar THEN
+    bAlarm_Press_RL_HH := TRUE;
+ELSIF rVoted_RL_Press_bar <= (rPress_HH_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_RL_HH := FALSE;
+END_IF;
+
+IF rVoted_RL_Press_bar >= rPress_H_Limit_bar THEN
+    bAlarm_Press_RL_H := TRUE;
+ELSIF rVoted_RL_Press_bar <= (rPress_H_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_RL_H := FALSE;
+END_IF;
+
+IF rVoted_RL_Press_bar <= rPress_LL_Limit_bar THEN
+    bAlarm_Press_RL_LL := TRUE;
+ELSIF rVoted_RL_Press_bar >= (rPress_LL_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_RL_LL := FALSE;
+END_IF;
+
+IF rVoted_RL_Press_bar <= rPress_L_Limit_bar THEN
+    bAlarm_Press_RL_L := TRUE;
+ELSIF rVoted_RL_Press_bar >= (rPress_L_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_RL_L := FALSE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* RR Cylinder Pressure Alarms with Deadband Hysteresis                      *)
+(* ------------------------------------------------------------------------- *)
+IF rVoted_RR_Press_bar >= rPress_HH_Limit_bar THEN
+    bAlarm_Press_RR_HH := TRUE;
+ELSIF rVoted_RR_Press_bar <= (rPress_HH_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_RR_HH := FALSE;
+END_IF;
+
+IF rVoted_RR_Press_bar >= rPress_H_Limit_bar THEN
+    bAlarm_Press_RR_H := TRUE;
+ELSIF rVoted_RR_Press_bar <= (rPress_H_Limit_bar - rPressDeadband_bar) THEN
+    bAlarm_Press_RR_H := FALSE;
+END_IF;
+
+IF rVoted_RR_Press_bar <= rPress_LL_Limit_bar THEN
+    bAlarm_Press_RR_LL := TRUE;
+ELSIF rVoted_RR_Press_bar >= (rPress_LL_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_RR_LL := FALSE;
+END_IF;
+
+IF rVoted_RR_Press_bar <= rPress_L_Limit_bar THEN
+    bAlarm_Press_RR_L := TRUE;
+ELSIF rVoted_RR_Press_bar >= (rPress_L_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_Press_RR_L := FALSE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* Press Structural Total Tonnage Alarms with Deadband Hysteresis            *)
+(* ------------------------------------------------------------------------- *)
+IF rVoted_SlideTonnage_kN >= rTonnage_HH_Limit_kN THEN
+    bAlarm_Tonnage_HH := TRUE;
+ELSIF rVoted_SlideTonnage_kN <= (rTonnage_HH_Limit_kN - rTonnageDeadband_kN) THEN
+    bAlarm_Tonnage_HH := FALSE;
+END_IF;
+
+IF rVoted_SlideTonnage_kN >= rTonnage_H_Limit_kN THEN
+    bAlarm_Tonnage_H := TRUE;
+ELSIF rVoted_SlideTonnage_kN <= (rTonnage_H_Limit_kN - rTonnageDeadband_kN) THEN
+    bAlarm_Tonnage_H := FALSE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* Slide Bolster Angular Eccentric Tilt Alarms (Pitch & Roll)                *)
+(* ------------------------------------------------------------------------- *)
+IF ABS(rEccentricTilt_Pitch_mrad) >= rTilt_HH_Limit_mrad THEN
+    bAlarm_Tilt_Pitch_HH := TRUE;
+ELSIF ABS(rEccentricTilt_Pitch_mrad) <= (rTilt_HH_Limit_mrad - rTiltDeadband_mrad) THEN
+    bAlarm_Tilt_Pitch_HH := FALSE;
+END_IF;
+
+IF ABS(rEccentricTilt_Pitch_mrad) >= rTilt_H_Limit_mrad THEN
+    bAlarm_Tilt_Pitch_H := TRUE;
+ELSIF ABS(rEccentricTilt_Pitch_mrad) <= (rTilt_H_Limit_mrad - rTiltDeadband_mrad) THEN
+    bAlarm_Tilt_Pitch_H := FALSE;
+END_IF;
+
+IF ABS(rEccentricTilt_Roll_mrad) >= rTilt_HH_Limit_mrad THEN
+    bAlarm_Tilt_Roll_HH := TRUE;
+ELSIF ABS(rEccentricTilt_Roll_mrad) <= (rTilt_HH_Limit_mrad - rTiltDeadband_mrad) THEN
+    bAlarm_Tilt_Roll_HH := FALSE;
+END_IF;
+
+IF ABS(rEccentricTilt_Roll_mrad) >= rTilt_H_Limit_mrad THEN
+    bAlarm_Tilt_Roll_H := TRUE;
+ELSIF ABS(rEccentricTilt_Roll_mrad) <= (rTilt_H_Limit_mrad - rTiltDeadband_mrad) THEN
+    bAlarm_Tilt_Roll_H := FALSE;
+END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* Hydraulic Supply Pressure and Reservoir Oil Temperature Alarms           *)
+(* ------------------------------------------------------------------------- *)
+IF rHydraulicSupplyPressure_bar <= rSupplyPress_LL_Limit_bar THEN
+    bAlarm_SupplyPress_LL := TRUE;
+ELSIF rHydraulicSupplyPressure_bar >= (rSupplyPress_LL_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_SupplyPress_LL := FALSE;
+END_IF;
+
+IF rHydraulicSupplyPressure_bar <= rSupplyPress_L_Limit_bar THEN
+    bAlarm_SupplyPress_L := TRUE;
+ELSIF rHydraulicSupplyPressure_bar >= (rSupplyPress_L_Limit_bar + rPressDeadband_bar) THEN
+    bAlarm_SupplyPress_L := FALSE;
+END_IF;
+
+IF rHydraulicOilTemp_DegC >= rOilTemp_HH_Limit_DegC THEN
+    bAlarm_OilTemp_HH := TRUE;
+ELSIF rHydraulicOilTemp_DegC <= (rOilTemp_HH_Limit_DegC - rOilTempDeadband_DegC) THEN
+    bAlarm_OilTemp_HH := FALSE;
+END_IF;
+
+IF rHydraulicOilTemp_DegC >= rOilTemp_H_Limit_DegC THEN
+    bAlarm_OilTemp_H := TRUE;
+ELSIF rHydraulicOilTemp_DegC <= (rOilTemp_H_Limit_DegC - rOilTempDeadband_DegC) THEN
+    bAlarm_OilTemp_H := FALSE;
+END_IF;
+
+IF rHydraulicOilTemp_DegC <= rOilTemp_LL_Limit_DegC THEN
+    bAlarm_OilTemp_LL := TRUE;
+ELSIF rHydraulicOilTemp_DegC >= (rOilTemp_LL_Limit_DegC + rOilTempDeadband_DegC) THEN
+    bAlarm_OilTemp_LL := FALSE;
+END_IF;
+
+IF rHydraulicOilTemp_DegC <= rOilTemp_L_Limit_DegC THEN
+    bAlarm_OilTemp_L := TRUE;
+ELSIF rHydraulicOilTemp_DegC >= (rOilTemp_L_Limit_DegC + rOilTempDeadband_DegC) THEN
+    bAlarm_OilTemp_L := FALSE;
+END_IF;
+
+(* Telemetry Output Assignments *)
+rTieRodMeanStress_MPa := rTieRodNominalStress_MPa;
+rTieRodMaxElongation_mm := rTieRodElongation_mm;
+rTotalThrottlePower_kW := rThermalPowerDissipation_kW;
+rCushionCockLevelPitch_mm := rCushionLevel_PitchTilt_mm;
+rCushionCockLevelRoll_mm := rCushionLevel_RollTilt_mm;
+
+(* ------------------------------------------------------------------------- *)
+(* Pack 32-bit Bit-Packed Alarm Words                                        *)
+(* ------------------------------------------------------------------------- *)
+dwAlarmWord_HH := 16#00000000;
+IF bAlarm_Press_FL_HH   THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000001; END_IF;
+IF bAlarm_Press_FR_HH   THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000002; END_IF;
+IF bAlarm_Press_RL_HH   THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000004; END_IF;
+IF bAlarm_Press_RR_HH   THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000008; END_IF;
+IF bAlarm_Tonnage_HH    THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000010; END_IF;
+IF bAlarm_Tilt_Pitch_HH THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000020; END_IF;
+IF bAlarm_Tilt_Roll_HH  THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000040; END_IF;
+IF bAlarm_SupplyPress_LL THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000080; END_IF;
+IF bAlarm_OilTemp_HH    THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000100; END_IF;
+IF NOT bEmergencyStopOk THEN dwAlarmWord_HH := dwAlarmWord_HH OR 16#00000200; END_IF;
+
+dwAlarmWord_H := 16#00000000;
+IF bAlarm_Press_FL_H    THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000001; END_IF;
+IF bAlarm_Press_FR_H    THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000002; END_IF;
+IF bAlarm_Press_RL_H    THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000004; END_IF;
+IF bAlarm_Press_RR_H    THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000008; END_IF;
+IF bAlarm_Tonnage_H     THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000010; END_IF;
+IF bAlarm_Tilt_Pitch_H  THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000020; END_IF;
+IF bAlarm_Tilt_Roll_H   THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000040; END_IF;
+IF bAlarm_OilTemp_H     THEN dwAlarmWord_H := dwAlarmWord_H OR 16#00000080; END_IF;
+
+dwAlarmWord_L := 16#00000000;
+IF bAlarm_Press_FL_L    THEN dwAlarmWord_L := dwAlarmWord_L OR 16#00000001; END_IF;
+IF bAlarm_Press_FR_L    THEN dwAlarmWord_L := dwAlarmWord_L OR 16#00000002; END_IF;
+IF bAlarm_Press_RL_L    THEN dwAlarmWord_L := dwAlarmWord_L OR 16#00000004; END_IF;
+IF bAlarm_Press_RR_L    THEN dwAlarmWord_L := dwAlarmWord_L OR 16#00000008; END_IF;
+IF bAlarm_SupplyPress_L THEN dwAlarmWord_L := dwAlarmWord_L OR 16#00000010; END_IF;
+IF bAlarm_OilTemp_L     THEN dwAlarmWord_L := dwAlarmWord_L OR 16#00000020; END_IF;
+
+dwAlarmWord_LL := 16#00000000;
+IF bAlarm_Press_FL_LL   THEN dwAlarmWord_LL := dwAlarmWord_LL OR 16#00000001; END_IF;
+IF bAlarm_Press_FR_LL   THEN dwAlarmWord_LL := dwAlarmWord_LL OR 16#00000002; END_IF;
+IF bAlarm_Press_RL_LL   THEN dwAlarmWord_LL := dwAlarmWord_LL OR 16#00000004; END_IF;
+IF bAlarm_Press_RR_LL   THEN dwAlarmWord_LL := dwAlarmWord_LL OR 16#00000008; END_IF;
+IF bAlarm_OilTemp_LL    THEN dwAlarmWord_LL := dwAlarmWord_LL OR 16#00000010; END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* Pack 32-bit TMR Discrepancy Status Word                                   *)
+(* ------------------------------------------------------------------------- *)
+dwTMR_DiscrepancyWord := 16#00000000;
+IF bTMR_FL_Degraded THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000001; END_IF;
+IF bTMR_FL_Fault    THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000002; END_IF;
+IF bTMR_FR_Degraded THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000004; END_IF;
+IF bTMR_FR_Fault    THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000008; END_IF;
+IF bTMR_RL_Degraded THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000010; END_IF;
+IF bTMR_RL_Fault    THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000020; END_IF;
+IF bTMR_RR_Degraded THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000040; END_IF;
+IF bTMR_RR_Fault    THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000080; END_IF;
+IF bTMR_Ton_Degraded THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000100; END_IF;
+IF bTMR_Ton_Fault   THEN dwTMR_DiscrepancyWord := dwTMR_DiscrepancyWord OR 16#00000200; END_IF;
+
+(* ------------------------------------------------------------------------- *)
+(* Pack 32-bit Operational Status Word                                       *)
+(* ------------------------------------------------------------------------- *)
+dwStatusWord := 16#00000000;
+IF bReadyForCycle               THEN dwStatusWord := dwStatusWord OR 16#00000001; END_IF;
+IF bCycleActive                 THEN dwStatusWord := dwStatusWord OR 16#00000002; END_IF;
+IF bStrokeCompleted             THEN dwStatusWord := dwStatusWord OR 16#00000004; END_IF;
+IF bEmergencyStopTriggered      THEN dwStatusWord := dwStatusWord OR 16#00000008; END_IF;
+IF iPressFSM_State = STATE_TDC_HOLD             THEN dwStatusWord := dwStatusWord OR 16#00000010; END_IF;
+IF iPressFSM_State = STATE_TONNAGE_FORMING      THEN dwStatusWord := dwStatusWord OR 16#00000020; END_IF;
+IF iPressFSM_State = STATE_BDC_BOTTOM_DEAD_CENTER THEN dwStatusWord := dwStatusWord OR 16#00000040; END_IF;
+IF iPressFSM_State = STATE_CONTROLLED_STRIP     THEN dwStatusWord := dwStatusWord OR 16#00000080; END_IF;
+IF (dwAlarmWord_HH <> 0)        THEN dwStatusWord := dwStatusWord OR 16#00010000; END_IF;
+IF (dwAlarmWord_H <> 0)         THEN dwStatusWord := dwStatusWord OR 16#00020000; END_IF;
+IF (dwTMR_DiscrepancyWord <> 0) THEN dwStatusWord := dwStatusWord OR 16#00040000; END_IF;
+
+(* Store actuator commands for next-scan rate limiting *)
+u_Prev[0] := rServoValveCmd_FL_pct;
+u_Prev[1] := rServoValveCmd_FR_pct;
+u_Prev[2] := rServoValveCmd_RL_pct;
+u_Prev[3] := rServoValveCmd_RR_pct;
+"""
+    parts.append(phase5)
+
+    # -------------------------------------------------------------------------
+    # CLOSING DECLARATION
+    # -------------------------------------------------------------------------
+    closing = "END_FUNCTION_BLOCK\n"
+    parts.append(closing)
+
+    full_code = "\n".join(parts)
+    return full_code
 
 if __name__ == "__main__":
-    code = get_st_code()
-    print("Generated ST Code character length:", len(code))
+    code = generate_code()
+    print("Generated code length:", len(code))
