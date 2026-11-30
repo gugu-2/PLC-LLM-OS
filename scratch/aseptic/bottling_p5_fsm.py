@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""
+scratch/aseptic/bottling_p5_fsm.py
+Generates Phase 4: 16-Stage Deterministic PackML Production Finite State Machine.
+States:
+ 0: STATE_STOPPED
+ 1: STATE_ISOLATOR_PRECONDITIONING_HEPA_PURGE
+ 2: STATE_VHP_STERILIZATION_CYCLE
+ 3: STATE_STERILE_WATER_AIR_PURGE
+ 4: STATE_LIQUID_PRODUCT_STERILE_PRIME
+ 5: STATE_BOTTLE_INFEED_STARWHEEL_PACING
+ 6: STATE_CENTERED_NECK_CLAMPING
+ 7: STATE_FAST_INITIAL_FILLING_FLOW_80PCT
+ 8: STATE_PRECISION_MICRO_DOSING_TOPUP_20PCT
+ 9: STATE_ANTI_DRIP_SNIFTER_VALVE_SHUTOFF
+10: STATE_CAP_FEED_VHP_RINSE
+11: STATE_MAGNETIC_SERVO_CAPPING_APPLICATION_2_5NM
+12: STATE_CAP_TORQUE_INSPECTION_GATE
+13: STATE_REJECTION_STARWHEEL_HANDSHAKE
+14: STATE_HIGH_SPEED_CONTINUOUS_54K_BPH_RUN
+15: STATE_CIP_SIP_CAUSTIC_SANITIZATION_LOOP
+16: STATE_ISOLATOR_BREACH_EMERGENCY_SEAL_STOP
+"""
+
+def generate_phase4_packml():
+    lines = []
+    lines.append("(* ======================================================================================= *)")
+    lines.append("(* PHASE 4: 16-STAGE DETERMINISTIC PRODUCTION PACKML FINITE STATE MACHINE                  *)")
+    lines.append("(* ======================================================================================= *)")
+    lines.append("")
+
+    lines.append("(* Evaluate State Transition Edge Detection *)")
+    lines.append("IF nFSM_State <> nFSM_PreviousState THEN")
+    lines.append("    bStateEntryTrigger := TRUE;")
+    lines.append("    tStateDwellTime := T#0MS;")
+    lines.append("    nFSM_PreviousState := nFSM_State;")
+    lines.append("ELSE")
+    lines.append("    bStateEntryTrigger := FALSE;")
+    lines.append("    tStateDwellTime := tStateDwellTime + T#1MS;")
+    lines.append("END_IF;")
+    lines.append("")
+
+    lines.append("CASE nFSM_State OF")
+
+    # State 0: STOPPED
+    lines.append("    0: (* STATE_STOPPED: Safe resting state with actuators de-energized *)")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 0.0;")
+    lines.append("        rBlowerVFD_Speed_Cmd := 25.0; (* Keep baseline positive overpressure *)")
+    lines.append("        rVHP_DosingPumpRate_Cmd := 0.0;")
+    lines.append("        rCappingServoCurrent_Cmd := 0.0;")
+    lines.append("        rCarouselMasterSpeed_rpm := 0.0;")
+    lines.append("        rInfeedScrewSpeed_rpm := 0.0;")
+    lines.append("        bSnifterAntiDripValve_Cmd := FALSE;")
+    lines.append("        bFastFillPilotSolenoid_Cmd := FALSE;")
+    lines.append("        bMicroDosingPilotSolenoid_Cmd := FALSE;")
+    lines.append("        bSterileWaterRinseValve_Cmd := FALSE;")
+    lines.append("        bVHP_VaporInjectionValve_Cmd := FALSE;")
+    lines.append("        bSterileBarrierDumpValve_Cmd := FALSE;")
+    lines.append("        bInfeedStarwheelBrake_Engage := TRUE;")
+    lines.append("        bCapChuteGateActuator_Cmd := FALSE;")
+    lines.append("        bNeckGripperCylinder_Cmd := FALSE;")
+    lines.append("        bRejectPusherPneumatic_Cmd := FALSE;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= T#100MS);")
+    lines.append("        IF bMasterEnable AND bSafetySystemHealthy AND NOT bSafetyFaultLatched THEN")
+    lines.append("            IF bCIP_SIP_ModeActive THEN")
+    lines.append("                nFSM_State := 15; (* Transition to CIP/SIP Loop *)")
+    lines.append("            ELSIF bVHP_SterilizationRequest THEN")
+    lines.append("                nFSM_State := 1;  (* Initiate Isolator Decontamination *)")
+    lines.append("            ELSIF bProductionRunRequest AND bIsolatorSterilityMaintained THEN")
+    lines.append("                nFSM_State := 4;  (* Prime and prepare production *)")
+    lines.append("            END_IF;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 1: ISOLATOR PRECONDITIONING & HEPA PURGE
+    lines.append("    1: (* STATE_ISOLATOR_PRECONDITIONING_HEPA_PURGE: Clean air purge prior to VHP *)")
+    lines.append("        rBlowerVFD_Speed_Cmd := 85.0;")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 0.0;")
+    lines.append("        rVHP_DosingPumpRate_Cmd := 0.0;")
+    lines.append("        bInfeedStarwheelBrake_Engage := TRUE;")
+    lines.append("        tStateTargetDwell := T#5000MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete AND (rIsolatorOverpressure_Voted_Pa >= 40.0) AND (rHEPA_SupplyTemp_Voted_degC >= 20.0) THEN")
+    lines.append("            nFSM_State := 2; (* Advance to VHP Sterilization *)")
+    lines.append("        END_IF;")
+    lines.append("        IF NOT bSafetySystemHealthy THEN nFSM_State := 16; END_IF;")
+    lines.append("")
+
+    # State 2: VHP STERILIZATION CYCLE
+    lines.append("    2: (* STATE_VHP_STERILIZATION_CYCLE: Gaseous H2O2 log-6 bio-decontamination *)")
+    lines.append("        bVHP_VaporInjectionValve_Cmd := TRUE;")
+    lines.append("        rVHP_DosingPumpRate_Cmd := 35.0;")
+    lines.append("        rBlowerVFD_Speed_Cmd := 50.0; (* Circulation speed *)")
+    lines.append("        rCarouselMasterSpeed_rpm := 2.0; (* Slow indexing rotation *)")
+    lines.append("        tStateTargetDwell := T#12000MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete AND (rVHP_Concentration_Voted_ppm >= 380.0) AND (rSporeLogKillAccumulated >= 6.0) THEN")
+    lines.append("            bVHP_VaporInjectionValve_Cmd := FALSE;")
+    lines.append("            rVHP_DosingPumpRate_Cmd := 0.0;")
+    lines.append("            nFSM_State := 3; (* Advance to Aeration Purge *)")
+    lines.append("        END_IF;")
+    lines.append("        IF NOT bSafetySystemHealthy THEN nFSM_State := 16; END_IF;")
+    lines.append("")
+
+    # State 3: STERILE WATER & AIR PURGE
+    lines.append("    3: (* STATE_STERILE_WATER_AIR_PURGE: Catalytic exhaust aeration to < 0.5 ppm VHP *)")
+    lines.append("        bSterileWaterRinseValve_Cmd := (tStateDwellTime < T#3000MS);")
+    lines.append("        rBlowerVFD_Speed_Cmd := 100.0; (* Max laminar purge *)")
+    lines.append("        tStateTargetDwell := T#8000MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete AND (rVHP_Concentration_Voted_ppm <= 0.5) AND (rIsolatorOverpressure_Voted_Pa >= 35.0) THEN")
+    lines.append("            bIsolatorSterilityMaintained := TRUE;")
+    lines.append("            nFSM_State := 4; (* Advance to Liquid Product Prime *)")
+    lines.append("        END_IF;")
+    lines.append("        IF NOT bSafetySystemHealthy THEN nFSM_State := 16; END_IF;")
+    lines.append("")
+
+    # State 4: LIQUID PRODUCT STERILE PRIME
+    lines.append("    4: (* STATE_LIQUID_PRODUCT_STERILE_PRIME: Fluid manifold de-aeration & sterile prime *)")
+    lines.append("        rBlowerVFD_Speed_Cmd := 65.0;")
+    lines.append("        bSnifterAntiDripValve_Cmd := TRUE;")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 15.0;")
+    lines.append("        tStateTargetDwell := T#3000MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete AND (rProductManifoldPress_bar >= 2.1) THEN")
+    lines.append("            rFillingValvePiezoStroke_Cmd := 0.0;")
+    lines.append("            bSnifterAntiDripValve_Cmd := FALSE;")
+    lines.append("            IF bProductionRunRequest THEN")
+    lines.append("                nFSM_State := 5; (* Start infeed pacing *)")
+    lines.append("            ELSE")
+    lines.append("                nFSM_State := 0; (* Hold in ready stopped *)")
+    lines.append("            END_IF;")
+    lines.append("        END_IF;")
+    lines.append("        IF NOT bSafetySystemHealthy THEN nFSM_State := 16; END_IF;")
+    lines.append("")
+
+    # State 5: BOTTLE INFEED STARWHEEL PACING
+    lines.append("    5: (* STATE_BOTTLE_INFEED_STARWHEEL_PACING: Electronic cam infeed synchronization *)")
+    lines.append("        bInfeedStarwheelBrake_Engage := FALSE;")
+    lines.append("        rInfeedScrewSpeed_rpm := rTargetProductionSpeed_BPH / 60.0;")
+    lines.append("        rCarouselMasterSpeed_rpm := (rTargetProductionSpeed_BPH / 72.0) / 60.0;")
+    lines.append("        tStateTargetDwell := T#1500MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete AND bBottlePresentAtInfeed THEN")
+    lines.append("            nFSM_State := 6; (* Advance to Neck Clamping *)")
+    lines.append("        END_IF;")
+    lines.append("        IF bInfeedClutchTripped_ChA OR bInfeedClutchTripped_ChB THEN nFSM_State := 16; END_IF;")
+    lines.append("")
+
+    # State 6: CENTERED NECK CLAMPING
+    lines.append("    6: (* STATE_CENTERED_NECK_CLAMPING: Pneumatic collar locks bottle finish to valve nozzle *)")
+    lines.append("        bNeckGripperCylinder_Cmd := TRUE;")
+    lines.append("        tStateTargetDwell := T#150MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete AND bBottleNeckClampSeated THEN")
+    lines.append("            nFSM_State := 7; (* Begin Bulk Filling *)")
+    lines.append("        END_IF;")
+    lines.append("        IF NOT bBottleNeckClampSeated AND (tStateDwellTime > T#300MS) THEN")
+    lines.append("            nFSM_State := 13; (* Reject unseated container *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 7: FAST INITIAL FILLING FLOW 80%
+    lines.append("    7: (* STATE_FAST_INITIAL_FILLING_FLOW_80PCT: High-velocity bulk dosing (80% volume) *)")
+    lines.append("        bFastFillPilotSolenoid_Cmd := TRUE;")
+    lines.append("        bMicroDosingPilotSolenoid_Cmd := FALSE;")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 85.0;")
+    lines.append("        rDosingFillProgress_pct := (rInstantaneousDosedVol_ml / rTargetDosingVolume_ml) * 100.0;")
+    lines.append("        IF rDosingFillProgress_pct >= 80.0 THEN")
+    lines.append("            bFastFillPilotSolenoid_Cmd := FALSE;")
+    lines.append("            nFSM_State := 8; (* Switch to precision top-up *)")
+    lines.append("        END_IF;")
+    lines.append("        IF (rInstantaneousDosedVol_ml > (rTargetDosingVolume_ml + 2.0)) THEN")
+    lines.append("            nFSM_State := 9; (* Overfill cutoff *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 8: PRECISION MICRO-DOSING TOP-UP 20%
+    lines.append("    8: (* STATE_PRECISION_MICRO_DOSING_TOPUP_20PCT: Non-contact magnetic flowmeter micro-dosing *)")
+    lines.append("        bFastFillPilotSolenoid_Cmd := FALSE;")
+    lines.append("        bMicroDosingPilotSolenoid_Cmd := TRUE;")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 25.0;")
+    lines.append("        rDosingFillProgress_pct := (rInstantaneousDosedVol_ml / rTargetDosingVolume_ml) * 100.0;")
+    lines.append("        IF rInstantaneousDosedVol_ml >= (rTargetDosingVolume_ml - 0.15) THEN")
+    lines.append("            rFillingValvePiezoStroke_Cmd := 0.0;")
+    lines.append("            bMicroDosingPilotSolenoid_Cmd := FALSE;")
+    lines.append("            nFSM_State := 9; (* Snifter cutoff *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 9: ANTI-DRIP SNIFTER VALVE SHUTOFF
+    lines.append("    9: (* STATE_ANTI_DRIP_SNIFTER_VALVE_SHUTOFF: Capillary vacuum snifter cutoff *)")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 0.0;")
+    lines.append("        bFastFillPilotSolenoid_Cmd := FALSE;")
+    lines.append("        bMicroDosingPilotSolenoid_Cmd := FALSE;")
+    lines.append("        bSnifterAntiDripValve_Cmd := TRUE;")
+    lines.append("        bNeckGripperCylinder_Cmd := FALSE; (* Release neck clamp *)")
+    lines.append("        tStateTargetDwell := T#80MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete THEN")
+    lines.append("            bSnifterAntiDripValve_Cmd := FALSE;")
+    lines.append("            nFSM_State := 10; (* Advance to cap placement *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 10: CAP FEED VHP RINSE & PLACEMENT
+    lines.append("    10: (* STATE_CAP_FEED_VHP_RINSE: Escapement starwheel & closure placement *)")
+    lines.append("        bCapChuteGateActuator_Cmd := TRUE;")
+    lines.append("        tStateTargetDwell := T#120MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete AND bCapPresentOnChute AND bCapOrientationCorrect THEN")
+    lines.append("            bCapChuteGateActuator_Cmd := FALSE;")
+    lines.append("            nFSM_State := 11; (* Proceed to Capping *)")
+    lines.append("        ELSIF bPackML_StateDwellComplete AND NOT bCapPresentOnChute THEN")
+    lines.append("            bRejectCapMissing := TRUE;")
+    lines.append("            nFSM_State := 13; (* Divert to reject starwheel *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 11: MAGNETIC SERVO CAPPING APPLICATION 2.5 NM
+    lines.append("    11: (* STATE_SERVO_CAPPING_APPLICATION_2_5NM: Controlled hysteresis tightening *)")
+    lines.append("        rCappingServoCurrent_Cmd := 5.2; (* Controlled torque current *)")
+    lines.append("        tStateTargetDwell := T#220MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF (rInstantaneousCappingTorque_Nm >= 2.45) OR bPackML_StateDwellComplete THEN")
+    lines.append("            rCappingServoCurrent_Cmd := 0.0;")
+    lines.append("            nFSM_State := 12; (* Advance to inspection gate *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 12: CAP TORQUE & QUALITY INSPECTION GATE
+    lines.append("    12: (* STATE_CAP_TORQUE_INSPECTION_GATE: Real-time vision and torque validation *)")
+    lines.append("        tStateTargetDwell := T#50MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete THEN")
+    lines.append("            (* Check all critical quality attributes *)")
+    lines.append("            bRejectVolumeUnderfill := (rDosingVolError_ml < -0.45);")
+    lines.append("            bRejectVolumeOverfill := (rDosingVolError_ml > 0.45);")
+    lines.append("            bRejectCapCocked := (rCapCockedAngle_deg > 1.5);")
+    lines.append("            bRejectTorqueOutOfSpec := (rInstantaneousCappingTorque_Nm < 2.20) OR (rInstantaneousCappingTorque_Nm > 2.80);")
+    lines.append("            IF bRejectVolumeUnderfill OR bRejectVolumeOverfill OR bRejectCapCocked OR bRejectTorqueOutOfSpec OR bRejectCapMissing THEN")
+    lines.append("                bBottleInspectionPass := FALSE;")
+    lines.append("                nFSM_State := 13; (* Sort to Rejection Pusher *)")
+    lines.append("            ELSE")
+    lines.append("                bBottleInspectionPass := TRUE;")
+    lines.append("                nTotalBottlesProduced := nTotalBottlesProduced + 1;")
+    lines.append("                nFSM_State := 14; (* Continue high-speed run *)")
+    lines.append("            END_IF;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 13: REJECTION STARWHEEL HANDSHAKE
+    lines.append("    13: (* STATE_REJECTION_STARWHEEL_SORTING: Pneumatic ram sorts defective container *)")
+    lines.append("        bRejectPusherPneumatic_Cmd := TRUE;")
+    lines.append("        tStateTargetDwell := T#120MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete THEN")
+    lines.append("            bRejectPusherPneumatic_Cmd := FALSE;")
+    lines.append("            nTotalBottlesRejected := nTotalBottlesRejected + 1;")
+    lines.append("            (* Reset individual reject flags *)")
+    lines.append("            bRejectVolumeUnderfill := FALSE;")
+    lines.append("            bRejectVolumeOverfill := FALSE;")
+    lines.append("            bRejectCapMissing := FALSE;")
+    lines.append("            bRejectCapCocked := FALSE;")
+    lines.append("            bRejectTorqueOutOfSpec := FALSE;")
+    lines.append("            IF bProductionRunRequest THEN")
+    lines.append("                nFSM_State := 14; (* Return to continuous stream *)")
+    lines.append("            ELSE")
+    lines.append("                nFSM_State := 0;")
+    lines.append("            END_IF;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 14: HIGH-SPEED CONTINUOUS 54K BPH RUN
+    lines.append("    14: (* STATE_HIGH_SPEED_CONTINUOUS_54K_BPH_RUN: Steady-state high-throughput bottling *)")
+    lines.append("        rInfeedScrewSpeed_rpm := rTargetProductionSpeed_BPH / 60.0;")
+    lines.append("        rCarouselMasterSpeed_rpm := (rTargetProductionSpeed_BPH / 72.0) / 60.0;")
+    lines.append("        rBlowerVFD_Speed_Cmd := 65.0;")
+    lines.append("        IF NOT bProductionRunRequest THEN")
+    lines.append("            nFSM_State := 0; (* Controlled ramp down to stopped *)")
+    lines.append("        ELSIF bBottlePresentAtInfeed THEN")
+    lines.append("            nFSM_State := 6; (* Seamlessly pace next container cycle *)")
+    lines.append("        END_IF;")
+    lines.append("        IF NOT bIsolatorSterilityMaintained OR NOT bSafetySystemHealthy THEN")
+    lines.append("            nFSM_State := 16; (* Immediate sterility or safety trip *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 15: CIP/SIP CAUSTIC SANITIZATION LOOP
+    lines.append("    15: (* STATE_CIP_SIP_CAUSTIC_SANITIZATION: Hot caustic, acid rinse & steam 121 C *)")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 100.0; (* Full open for sanitization *)")
+    lines.append("        bSnifterAntiDripValve_Cmd := TRUE;")
+    lines.append("        rCarouselMasterSpeed_rpm := 1.5; (* Slow circulation *)")
+    lines.append("        rBlowerVFD_Speed_Cmd := 40.0;")
+    lines.append("        tStateTargetDwell := T#15000MS;")
+    lines.append("        bPackML_StateDwellComplete := (tStateDwellTime >= tStateTargetDwell);")
+    lines.append("        IF bPackML_StateDwellComplete OR NOT bCIP_SIP_ModeActive THEN")
+    lines.append("            rFillingValvePiezoStroke_Cmd := 0.0;")
+    lines.append("            bSnifterAntiDripValve_Cmd := FALSE;")
+    lines.append("            nFSM_State := 0; (* Return to stopped *)")
+    lines.append("        END_IF;")
+    lines.append("        IF NOT bSafetySystemHealthy THEN nFSM_State := 16; END_IF;")
+    lines.append("")
+
+    # State 16: ISOLATOR BREACH EMERGENCY SEAL STOP
+    lines.append("    16: (* STATE_ISOLATOR_BREACH_EMERGENCY_SEAL_STOP: Cat 4 / PL e fail-safe lockdown *)")
+    lines.append("        rFillingValvePiezoStroke_Cmd := 0.0;")
+    lines.append("        rBlowerVFD_Speed_Cmd := 100.0; (* Overpressure blast to resist ingress *)")
+    lines.append("        rVHP_DosingPumpRate_Cmd := 0.0;")
+    lines.append("        rCappingServoCurrent_Cmd := 0.0;")
+    lines.append("        rCarouselMasterSpeed_rpm := 0.0;")
+    lines.append("        rInfeedScrewSpeed_rpm := 0.0;")
+    lines.append("        bSnifterAntiDripValve_Cmd := FALSE;")
+    lines.append("        bFastFillPilotSolenoid_Cmd := FALSE;")
+    lines.append("        bMicroDosingPilotSolenoid_Cmd := FALSE;")
+    lines.append("        bSterileBarrierDumpValve_Cmd := TRUE; (* Dump toxic or contaminated zones *)")
+    lines.append("        bInfeedStarwheelBrake_Engage := TRUE; (* Rapid pneumatic caliper stop *)")
+    lines.append("        bIsolatorSterilityMaintained := FALSE; (* Invalidate sterility log *)")
+    lines.append("        IF bResetSystem AND bSafetySystemHealthy AND NOT bSafetyFaultLatched THEN")
+    lines.append("            bSterileBarrierDumpValve_Cmd := FALSE;")
+    lines.append("            nFSM_State := 0; (* Reset to stopped *)")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    lines.append("    ELSE")
+    lines.append("        nFSM_State := 0;")
+    lines.append("END_CASE;")
+    lines.append("")
+    lines.append("nPackML_StateCurrent := nFSM_State;")
+    lines.append("")
+
+    return "\n".join(lines)
+
+if __name__ == "__main__":
+    res = generate_phase4_packml()
+    print(f"Phase 4 PackML character count: {len(res):,} chars | {len(res.splitlines())} lines")

@@ -1,0 +1,183 @@
+# scratch/brewery_lauter_tun_rake/gen_p1_tmr.py
+"""
+Phase 1: Multi-Channel 2oo3 TMR Sensor Voting with Discrepancy Timers & Bumpless Degradation
+System: Heavy Industrial Commercial Brewhouse 12-Meter Diameter Lauter Tun
+Sensors: 8 Primary Sensor Triads + 18 Multi-Zone Runoff Manifold Signal Conditioning
+"""
+
+def generate_tmr():
+    lines = []
+    def a(s=""):
+        lines.append(s)
+
+    a("(* ==================================================================================================================== *)")
+    a("(* PHASE 1: MULTI-CHANNEL 2oo3 TMR SENSOR VOTING WITH DISCREPANCY TIMERS & BUMPLESS DEGRADATION                         *)")
+    a("(* ==================================================================================================================== *)")
+    a("")
+
+    triads = [
+        ("DiffPress", "rDiffPress_Transmitter", "rVotedDiffPress_Mbar", 12.0, 500.0, 0.0, 300.0, "[mbar]"),
+        ("SpargeTemp", "rSpargeTemp_Sensor", "rVotedSpargeTemp_DegC", 1.5, 800.0, 10.0, 95.0, "[deg C]"),
+        ("RunoffFlow", "rRunoffFlow_Sensor", "rVotedRunoffFlow_HLH", 25.0, 600.0, 0.0, 800.0, "[hL/h]"),
+        ("Turbidity", "rTurbidity_Sensor", "rVotedTurbidity_EBC", 3.0, 1000.0, 0.0, 200.0, "[EBC]"),
+        ("RakeHeight", "rRakeHeight_Sensor", "rVotedRakeHeight_Mm", 5.0, 400.0, 0.0, 700.0, "[mm]"),
+        ("RakeSpeed", "rRakeSpeed_Sensor", "rVotedRakeSpeed_Rpm", 0.25, 500.0, -5.0, 5.0, "[rpm]"),
+        ("HydraulicPress", "rHydraulicPress_Sensor", "rVotedHydraulicPress_Bar", 8.0, 400.0, 0.0, 250.0, "[bar]"),
+        ("WortExtract", "rWortExtract_Sensor", "rVotedWortExtract_Plato", 0.5, 1200.0, 0.0, 30.0, "[deg Plato]")
+    ]
+
+    for name, sig_prefix, out_sig, tol, timeout_ms, rng_lo, rng_hi, unit in triads:
+        a(f"(* -------------------------------------------------------------------------------------------------------------------- *)")
+        a(f"(* Triad: {name} {unit} — 2oo3 TMR Voting Logic with Pairwise Discrepancy & Health Tracking *)")
+        a(f"(* -------------------------------------------------------------------------------------------------------------------- *)")
+        a(f"(* Step 1.1: Range Validation for Channels A, B, C *)")
+        a(f"IF ({sig_prefix}_A < {rng_lo}) OR ({sig_prefix}_A > {rng_hi}) THEN")
+        a(f"    {sig_prefix}_A_Valid := FALSE;")
+        a(f"END_IF;")
+        a(f"IF ({sig_prefix}_B < {rng_lo}) OR ({sig_prefix}_B > {rng_hi}) THEN")
+        a(f"    {sig_prefix}_B_Valid := FALSE;")
+        a(f"END_IF;")
+        a(f"IF ({sig_prefix}_C < {rng_lo}) OR ({sig_prefix}_C > {rng_hi}) THEN")
+        a(f"    {sig_prefix}_C_Valid := FALSE;")
+        a(f"END_IF;")
+        a("")
+
+        a(f"(* Step 1.2: Pairwise Absolute Deviation Calculation *)")
+        a(f"rTMR_{name}_Dev_AB := ABS({sig_prefix}_A - {sig_prefix}_B);")
+        a(f"rTMR_{name}_Dev_BC := ABS({sig_prefix}_B - {sig_prefix}_C);")
+        a(f"rTMR_{name}_Dev_CA := ABS({sig_prefix}_C - {sig_prefix}_A);")
+        a("")
+
+        a(f"(* Step 1.3: Pairwise Discrepancy Integration Timers *)")
+        a(f"IF (rTMR_{name}_Dev_AB > {tol}) AND {sig_prefix}_A_Valid AND {sig_prefix}_B_Valid THEN")
+        a(f"    tTMR_{name}_DiscTimer_AB_Ms := tTMR_{name}_DiscTimer_AB_Ms + rPLCScanCycleTimeMs;")
+        a(f"    IF (tTMR_{name}_DiscTimer_AB_Ms >= {timeout_ms}) THEN")
+        a(f"        bTMR_{name}_Discrepancy_AB := TRUE;")
+        a(f"    END_IF;")
+        a(f"ELSE")
+        a(f"    tTMR_{name}_DiscTimer_AB_Ms := MAX(0.0, tTMR_{name}_DiscTimer_AB_Ms - (rPLCScanCycleTimeMs * 0.5));")
+        a(f"    bTMR_{name}_Discrepancy_AB := FALSE;")
+        a(f"END_IF;")
+        a("")
+        a(f"IF (rTMR_{name}_Dev_BC > {tol}) AND {sig_prefix}_B_Valid AND {sig_prefix}_C_Valid THEN")
+        a(f"    tTMR_{name}_DiscTimer_BC_Ms := tTMR_{name}_DiscTimer_BC_Ms + rPLCScanCycleTimeMs;")
+        a(f"    IF (tTMR_{name}_DiscTimer_BC_Ms >= {timeout_ms}) THEN")
+        a(f"        bTMR_{name}_Discrepancy_BC := TRUE;")
+        a(f"    END_IF;")
+        a(f"ELSE")
+        a(f"    tTMR_{name}_DiscTimer_BC_Ms := MAX(0.0, tTMR_{name}_DiscTimer_BC_Ms - (rPLCScanCycleTimeMs * 0.5));")
+        a(f"    bTMR_{name}_Discrepancy_BC := FALSE;")
+        a(f"END_IF;")
+        a("")
+        a(f"IF (rTMR_{name}_Dev_CA > {tol}) AND {sig_prefix}_C_Valid AND {sig_prefix}_A_Valid THEN")
+        a(f"    tTMR_{name}_DiscTimer_CA_Ms := tTMR_{name}_DiscTimer_CA_Ms + rPLCScanCycleTimeMs;")
+        a(f"    IF (tTMR_{name}_DiscTimer_CA_Ms >= {timeout_ms}) THEN")
+        a(f"        bTMR_{name}_Discrepancy_CA := TRUE;")
+        a(f"    END_IF;")
+        a(f"ELSE")
+        a(f"    tTMR_{name}_DiscTimer_CA_Ms := MAX(0.0, tTMR_{name}_DiscTimer_CA_Ms - (rPLCScanCycleTimeMs * 0.5));")
+        a(f"    bTMR_{name}_Discrepancy_CA := FALSE;")
+        a(f"END_IF;")
+        a("")
+
+        a(f"(* Step 1.4: 2oo3 Median Voting & Bumpless Degradation Logic *)")
+        a(f"IF ({sig_prefix}_A_Valid AND {sig_prefix}_B_Valid AND {sig_prefix}_C_Valid) THEN")
+        a(f"    (* All 3 Channels Healthy: Exact Median Calculation *)")
+        a(f"    iTMR_{name}_HealthStatus := 3;")
+        a(f"    IF (({sig_prefix}_A >= {sig_prefix}_B) AND ({sig_prefix}_A <= {sig_prefix}_C)) OR (({sig_prefix}_A <= {sig_prefix}_B) AND ({sig_prefix}_A >= {sig_prefix}_C)) THEN")
+        a(f"        {out_sig} := {sig_prefix}_A;")
+        a(f"    ELSIF (({sig_prefix}_B >= {sig_prefix}_A) AND ({sig_prefix}_B <= {sig_prefix}_C)) OR (({sig_prefix}_B <= {sig_prefix}_A) AND ({sig_prefix}_B >= {sig_prefix}_C)) THEN")
+        a(f"        {out_sig} := {sig_prefix}_B;")
+        a(f"    ELSE")
+        a(f"        {out_sig} := {sig_prefix}_C;")
+        a(f"    END_IF;")
+        a(f"ELSIF ({sig_prefix}_A_Valid AND {sig_prefix}_B_Valid AND NOT {sig_prefix}_C_Valid) THEN")
+        a(f"    (* Degraded 2oo2: Channels A & B Valid *)")
+        a(f"    iTMR_{name}_HealthStatus := 2;")
+        a(f"    {out_sig} := ({sig_prefix}_A + {sig_prefix}_B) * 0.5;")
+        a(f"ELSIF ({sig_prefix}_B_Valid AND {sig_prefix}_C_Valid AND NOT {sig_prefix}_A_Valid) THEN")
+        a(f"    (* Degraded 2oo2: Channels B & C Valid *)")
+        a(f"    iTMR_{name}_HealthStatus := 2;")
+        a(f"    {out_sig} := ({sig_prefix}_B + {sig_prefix}_C) * 0.5;")
+        a(f"ELSIF ({sig_prefix}_A_Valid AND {sig_prefix}_C_Valid AND NOT {sig_prefix}_B_Valid) THEN")
+        a(f"    (* Degraded 2oo2: Channels A & C Valid *)")
+        a(f"    iTMR_{name}_HealthStatus := 2;")
+        a(f"    {out_sig} := ({sig_prefix}_A + {sig_prefix}_C) * 0.5;")
+        a(f"ELSIF ({sig_prefix}_A_Valid AND NOT {sig_prefix}_B_Valid AND NOT {sig_prefix}_C_Valid) THEN")
+        a(f"    (* Single Channel Mode: Channel A Valid *)")
+        a(f"    iTMR_{name}_HealthStatus := 1;")
+        a(f"    {out_sig} := {sig_prefix}_A;")
+        a(f"ELSIF ({sig_prefix}_B_Valid AND NOT {sig_prefix}_A_Valid AND NOT {sig_prefix}_C_Valid) THEN")
+        a(f"    (* Single Channel Mode: Channel B Valid *)")
+        a(f"    iTMR_{name}_HealthStatus := 1;")
+        a(f"    {out_sig} := {sig_prefix}_B;")
+        a(f"ELSIF ({sig_prefix}_C_Valid AND NOT {sig_prefix}_A_Valid AND NOT {sig_prefix}_B_Valid) THEN")
+        a(f"    (* Single Channel Mode: Channel C Valid *)")
+        a(f"    iTMR_{name}_HealthStatus := 1;")
+        a(f"    {out_sig} := {sig_prefix}_C;")
+        a(f"ELSE")
+        a(f"    (* All Channels Failed: Critical Fail Freeze & Alarm Latch *)")
+        a(f"    iTMR_{name}_HealthStatus := 0;")
+        a(f"END_IF;")
+        a("")
+
+        a(f"(* Step 1.5: Calibration Drift Tracking Relative to Voted Master *)")
+        a(f"IF ({sig_prefix}_A_Valid) THEN")
+        a(f"    rTMR_{name}_CalDrift_A := (0.995 * rTMR_{name}_CalDrift_A) + (0.005 * ({sig_prefix}_A - {out_sig}));")
+        a(f"END_IF;")
+        a(f"IF ({sig_prefix}_B_Valid) THEN")
+        a(f"    rTMR_{name}_CalDrift_B := (0.995 * rTMR_{name}_CalDrift_B) + (0.005 * ({sig_prefix}_B - {out_sig}));")
+        a(f"END_IF;")
+        a(f"IF ({sig_prefix}_C_Valid) THEN")
+        a(f"    rTMR_{name}_CalDrift_C := (0.995 * rTMR_{name}_CalDrift_C) + (0.005 * ({sig_prefix}_C - {out_sig}));")
+        a(f"END_IF;")
+        a("")
+
+    a("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    a("(* 18-ZONE WORT RUNOFF MANIFOLD SIGNAL CONDITIONING, RING AGGREGATION & LOCAL BED COMPACTION DETECTION                  *)")
+    a("(* -------------------------------------------------------------------------------------------------------------------- *)")
+    a("(* Ring 1: Inner Core (Zones 1..4) — Concentric Radius 0 to 2 m *)")
+    a("rRing1_AvgDiffPress_Mbar := (rZoneDiffPress_Mbar_1 + rZoneDiffPress_Mbar_2 + rZoneDiffPress_Mbar_3 + rZoneDiffPress_Mbar_4) * 0.25;")
+    a("rRing1_AvgTurbidity_EBC := (rZoneTurbidity_EBC_1 + rZoneTurbidity_EBC_2 + rZoneTurbidity_EBC_3 + rZoneTurbidity_EBC_4) * 0.25;")
+    a("rRing1_TotalFlow_HLH := rZoneFlow_HLH_1 + rZoneFlow_HLH_2 + rZoneFlow_HLH_3 + rZoneFlow_HLH_4;")
+    a("")
+
+    a("(* Ring 2: Mid Annulus (Zones 5..10) — Concentric Radius 2 to 4 m *)")
+    a("rRing2_AvgDiffPress_Mbar := (rZoneDiffPress_Mbar_5 + rZoneDiffPress_Mbar_6 + rZoneDiffPress_Mbar_7 + rZoneDiffPress_Mbar_8 + rZoneDiffPress_Mbar_9 + rZoneDiffPress_Mbar_10) / 6.0;")
+    a("rRing2_AvgTurbidity_EBC := (rZoneTurbidity_EBC_5 + rZoneTurbidity_EBC_6 + rZoneTurbidity_EBC_7 + rZoneTurbidity_EBC_8 + rZoneTurbidity_EBC_9 + rZoneTurbidity_EBC_10) / 6.0;")
+    a("rRing2_TotalFlow_HLH := rZoneFlow_HLH_5 + rZoneFlow_HLH_6 + rZoneFlow_HLH_7 + rZoneFlow_HLH_8 + rZoneFlow_HLH_9 + rZoneFlow_HLH_10;")
+    a("")
+
+    a("(* Ring 3: Outer Perimeter (Zones 11..18) — Concentric Radius 4 to 6 m *)")
+    a("rRing3_AvgDiffPress_Mbar := (rZoneDiffPress_Mbar_11 + rZoneDiffPress_Mbar_12 + rZoneDiffPress_Mbar_13 + rZoneDiffPress_Mbar_14 + rZoneDiffPress_Mbar_15 + rZoneDiffPress_Mbar_16 + rZoneDiffPress_Mbar_17 + rZoneDiffPress_Mbar_18) * 0.125;")
+    a("rRing3_AvgTurbidity_EBC := (rZoneTurbidity_EBC_11 + rZoneTurbidity_EBC_12 + rZoneTurbidity_EBC_13 + rZoneTurbidity_EBC_14 + rZoneTurbidity_EBC_15 + rZoneTurbidity_EBC_16 + rZoneTurbidity_EBC_17 + rZoneTurbidity_EBC_18) * 0.125;")
+    a("rRing3_TotalFlow_HLH := rZoneFlow_HLH_11 + rZoneFlow_HLH_12 + rZoneFlow_HLH_13 + rZoneFlow_HLH_14 + rZoneFlow_HLH_15 + rZoneFlow_HLH_16 + rZoneFlow_HLH_17 + rZoneFlow_HLH_18;")
+    a("")
+
+    a("(* Individual Zone Turbidity Monitoring & Local Compaction Throttling *)")
+    for z in range(1, 19):
+        ring_avg_dp = "rRing1_AvgDiffPress_Mbar" if z <= 4 else ("rRing2_AvgDiffPress_Mbar" if z <= 10 else "rRing3_AvgDiffPress_Mbar")
+        a(f"(* Zone {z:02d} Signal Conditioning *)")
+        a(f"IF (rZoneTurbidity_EBC_{z} > 22.0) THEN")
+        a(f"    tZoneTurbidityHighTimerMs_{z} := tZoneTurbidityHighTimerMs_{z} + rPLCScanCycleTimeMs;")
+        a(f"    IF (tZoneTurbidityHighTimerMs_{z} > 2500.0) THEN")
+        a(f"        bZoneIsolatedFlag_{z} := TRUE;")
+        a(f"    END_IF;")
+        a(f"ELSE")
+        a(f"    tZoneTurbidityHighTimerMs_{z} := MAX(0.0, tZoneTurbidityHighTimerMs_{z} - rPLCScanCycleTimeMs);")
+        a(f"    IF (rZoneTurbidity_EBC_{z} < 14.0) THEN")
+        a(f"        bZoneIsolatedFlag_{z} := FALSE;")
+        a(f"    END_IF;")
+        a(f"END_IF;")
+        a(f"IF (rZoneDiffPress_Mbar_{z} > ({ring_avg_dp} + 28.0)) THEN")
+        a(f"    rZoneCompactionFactor_{z} := MAX(0.20, rZoneCompactionFactor_{z} - 0.015);")
+        a(f"ELSE")
+        a(f"    rZoneCompactionFactor_{z} := MIN(1.00, rZoneCompactionFactor_{z} + 0.008);")
+        a(f"END_IF;")
+        a("")
+
+    return "\n".join(lines)
+
+if __name__ == "__main__":
+    txt = generate_tmr()
+    print(f"gen_p1_tmr generated: {len(txt):,} characters, {len(txt.splitlines()):,} lines")

@@ -1,0 +1,216 @@
+"""
+Phase 1: Multi-Channel 2oo3 Triple Modular Redundancy (TMR) Sensor Voting
+Generates exhaustive, unrolled 2oo3 voting, discrepancy timing, range plausibility,
+median-of-3 selection, and bumpless degradation across 6 critical sensor triads.
+"""
+
+def _emit_triad(name: str, chA: str, chB: str, chC: str,
+                okA: str, okB: str, okC: str,
+                min_rng: float, max_rng: float, tol: float,
+                disc_time_ms: float, safe_fallback: float,
+                unit: str, desc: str) -> list:
+    L = []
+    L.append(f"(* --- TMR 2oo3 Triad: {desc} [{unit}] --- *)")
+    L.append(f"rTMR_{name}_Tol := {tol:.4f}; (* Discrepancy threshold [{unit}] *)")
+    L.append(f"(* Step 1: Hardware health + physical range plausibility gating [{min_rng:.2f} .. {max_rng:.2f} {unit}] *)")
+    L.append(f"IF (NOT {okA}) OR ({chA} < {min_rng:.4f}) OR ({chA} > {max_rng:.4f}) THEN")
+    L.append(f"    bTMR_{name}_FltA := TRUE;")
+    L.append("ELSE")
+    L.append(f"    bTMR_{name}_FltA := FALSE;")
+    L.append("END_IF;")
+    L.append(f"IF (NOT {okB}) OR ({chB} < {min_rng:.4f}) OR ({chB} > {max_rng:.4f}) THEN")
+    L.append(f"    bTMR_{name}_FltB := TRUE;")
+    L.append("ELSE")
+    L.append(f"    bTMR_{name}_FltB := FALSE;")
+    L.append("END_IF;")
+    L.append(f"IF (NOT {okC}) OR ({chC} < {min_rng:.4f}) OR ({chC} > {max_rng:.4f}) THEN")
+    L.append(f"    bTMR_{name}_FltC := TRUE;")
+    L.append("ELSE")
+    L.append(f"    bTMR_{name}_FltC := FALSE;")
+    L.append("END_IF;")
+    L.append("")
+    L.append(f"(* Step 2: Pairwise discrepancy timers (AB, BC, AC) with {disc_time_ms:.1f} [ms] persistency *)")
+    L.append(f"IF (NOT bTMR_{name}_FltA) AND (NOT bTMR_{name}_FltB) THEN")
+    L.append(f"    IF ABS({chA} - {chB}) > rTMR_{name}_Tol THEN")
+    L.append(f"        rTMR_{name}_TimerAB_ms := rTMR_{name}_TimerAB_ms + rScanTime_ms;")
+    L.append("    ELSE")
+    L.append(f"        IF rTMR_{name}_TimerAB_ms > 0.0 THEN")
+    L.append(f"            rTMR_{name}_TimerAB_ms := MAX(0.0, rTMR_{name}_TimerAB_ms - (2.0 * rScanTime_ms));")
+    L.append("        END_IF;")
+    L.append("    END_IF;")
+    L.append("ELSE")
+    L.append(f"    rTMR_{name}_TimerAB_ms := {disc_time_ms:.1f};")
+    L.append("END_IF;")
+    L.append("")
+    L.append(f"IF (NOT bTMR_{name}_FltB) AND (NOT bTMR_{name}_FltC) THEN")
+    L.append(f"    IF ABS({chB} - {chC}) > rTMR_{name}_Tol THEN")
+    L.append(f"        rTMR_{name}_TimerBC_ms := rTMR_{name}_TimerBC_ms + rScanTime_ms;")
+    L.append("    ELSE")
+    L.append(f"        IF rTMR_{name}_TimerBC_ms > 0.0 THEN")
+    L.append(f"            rTMR_{name}_TimerBC_ms := MAX(0.0, rTMR_{name}_TimerBC_ms - (2.0 * rScanTime_ms));")
+    L.append("        END_IF;")
+    L.append("    END_IF;")
+    L.append("ELSE")
+    L.append(f"    rTMR_{name}_TimerBC_ms := {disc_time_ms:.1f};")
+    L.append("END_IF;")
+    L.append("")
+    L.append(f"IF (NOT bTMR_{name}_FltA) AND (NOT bTMR_{name}_FltC) THEN")
+    L.append(f"    IF ABS({chA} - {chC}) > rTMR_{name}_Tol THEN")
+    L.append(f"        rTMR_{name}_TimerAC_ms := rTMR_{name}_TimerAC_ms + rScanTime_ms;")
+    L.append("    ELSE")
+    L.append(f"        IF rTMR_{name}_TimerAC_ms > 0.0 THEN")
+    L.append(f"            rTMR_{name}_TimerAC_ms := MAX(0.0, rTMR_{name}_TimerAC_ms - (2.0 * rScanTime_ms));")
+    L.append("        END_IF;")
+    L.append("    END_IF;")
+    L.append("ELSE")
+    L.append(f"    rTMR_{name}_TimerAC_ms := {disc_time_ms:.1f};")
+    L.append("END_IF;")
+    L.append("")
+    L.append(f"(* Step 3: Isolate single-channel drift fault via cross-pair agreement *)")
+    L.append(f"IF (rTMR_{name}_TimerAB_ms >= {disc_time_ms:.1f}) AND (rTMR_{name}_TimerAC_ms >= {disc_time_ms:.1f}) AND (rTMR_{name}_TimerBC_ms < {disc_time_ms:.1f}) THEN")
+    L.append(f"    bTMR_{name}_FltA := TRUE;")
+    L.append("END_IF;")
+    L.append(f"IF (rTMR_{name}_TimerAB_ms >= {disc_time_ms:.1f}) AND (rTMR_{name}_TimerBC_ms >= {disc_time_ms:.1f}) AND (rTMR_{name}_TimerAC_ms < {disc_time_ms:.1f}) THEN")
+    L.append(f"    bTMR_{name}_FltB := TRUE;")
+    L.append("END_IF;")
+    L.append(f"IF (rTMR_{name}_TimerAC_ms >= {disc_time_ms:.1f}) AND (rTMR_{name}_TimerBC_ms >= {disc_time_ms:.1f}) AND (rTMR_{name}_TimerAB_ms < {disc_time_ms:.1f}) THEN")
+    L.append(f"    bTMR_{name}_FltC := TRUE;")
+    L.append("END_IF;")
+    L.append("")
+    L.append(f"(* Step 4: 2oo3 Median Selection & Bumpless Degradation (2oo3 -> 1oo2 -> 1oo1 -> Safe Hold) *)")
+    L.append(f"rTMR_{name}_Prev := rTMR_{name}_Voted;")
+    L.append(f"IF (NOT bTMR_{name}_FltA) AND (NOT bTMR_{name}_FltB) AND (NOT bTMR_{name}_FltC) THEN")
+    L.append(f"    iTMR_{name}_Mode := 3; (* Full 2oo3 TMR Active *)")
+    L.append(f"    bTMR_{name}_Degraded := FALSE;")
+    L.append(f"    bTMR_{name}_AllLost := FALSE;")
+    L.append(f"    (* Exact 3-input median filter for outlier rejection *)")
+    L.append(f"    IF (({chA} >= {chB}) AND ({chA} <= {chC})) OR (({chA} <= {chB}) AND ({chA} >= {chC})) THEN")
+    L.append(f"        rTempA := {chA};")
+    L.append(f"    ELSIF (({chB} >= {chA}) AND ({chB} <= {chC})) OR (({chB} <= {chA}) AND ({chB} >= {chC})) THEN")
+    L.append(f"        rTempA := {chB};")
+    L.append("    ELSE")
+    L.append(f"        rTempA := {chC};")
+    L.append("    END_IF;")
+    L.append(f"    rTMR_{name}_Voted := (0.60 * rTempA) + (0.20 * (({chA} + {chB} + {chC} - rTempA) / 2.0)) + (0.20 * rTMR_{name}_Prev);")
+    L.append(f"ELSIF (NOT bTMR_{name}_FltA) AND (NOT bTMR_{name}_FltB) THEN")
+    L.append(f"    iTMR_{name}_Mode := 2; (* Degraded 1oo2: ChA & ChB *)")
+    L.append(f"    bTMR_{name}_Degraded := TRUE;")
+    L.append(f"    bTMR_{name}_AllLost := FALSE;")
+    L.append(f"    IF rTMR_{name}_TimerAB_ms < {disc_time_ms:.1f} THEN")
+    L.append(f"        rTempA := 0.5 * ({chA} + {chB});")
+    L.append(f"        rTMR_{name}_Voted := (0.75 * rTempA) + (0.25 * rTMR_{name}_Prev);")
+    L.append("    ELSE")
+    L.append(f"        IF ABS({chA} - rTMR_{name}_Prev) <= ABS({chB} - rTMR_{name}_Prev) THEN")
+    L.append(f"            rTMR_{name}_Voted := (0.70 * {chA}) + (0.30 * rTMR_{name}_Prev);")
+    L.append("        ELSE")
+    L.append(f"            rTMR_{name}_Voted := (0.70 * {chB}) + (0.30 * rTMR_{name}_Prev);")
+    L.append("        END_IF;")
+    L.append("    END_IF;")
+    L.append(f"ELSIF (NOT bTMR_{name}_FltB) AND (NOT bTMR_{name}_FltC) THEN")
+    L.append(f"    iTMR_{name}_Mode := 2; (* Degraded 1oo2: ChB & ChC *)")
+    L.append(f"    bTMR_{name}_Degraded := TRUE;")
+    L.append(f"    bTMR_{name}_AllLost := FALSE;")
+    L.append(f"    IF rTMR_{name}_TimerBC_ms < {disc_time_ms:.1f} THEN")
+    L.append(f"        rTempA := 0.5 * ({chB} + {chC});")
+    L.append(f"        rTMR_{name}_Voted := (0.75 * rTempA) + (0.25 * rTMR_{name}_Prev);")
+    L.append("    ELSE")
+    L.append(f"        IF ABS({chB} - rTMR_{name}_Prev) <= ABS({chC} - rTMR_{name}_Prev) THEN")
+    L.append(f"            rTMR_{name}_Voted := (0.70 * {chB}) + (0.30 * rTMR_{name}_Prev);")
+    L.append("        ELSE")
+    L.append(f"            rTMR_{name}_Voted := (0.70 * {chC}) + (0.30 * rTMR_{name}_Prev);")
+    L.append("        END_IF;")
+    L.append("    END_IF;")
+    L.append(f"ELSIF (NOT bTMR_{name}_FltA) AND (NOT bTMR_{name}_FltC) THEN")
+    L.append(f"    iTMR_{name}_Mode := 2; (* Degraded 1oo2: ChA & ChC *)")
+    L.append(f"    bTMR_{name}_Degraded := TRUE;")
+    L.append(f"    bTMR_{name}_AllLost := FALSE;")
+    L.append(f"    IF rTMR_{name}_TimerAC_ms < {disc_time_ms:.1f} THEN")
+    L.append(f"        rTempA := 0.5 * ({chA} + {chC});")
+    L.append(f"        rTMR_{name}_Voted := (0.75 * rTempA) + (0.25 * rTMR_{name}_Prev);")
+    L.append("    ELSE")
+    L.append(f"        IF ABS({chA} - rTMR_{name}_Prev) <= ABS({chC} - rTMR_{name}_Prev) THEN")
+    L.append(f"            rTMR_{name}_Voted := (0.70 * {chA}) + (0.30 * rTMR_{name}_Prev);")
+    L.append("        ELSE")
+    L.append(f"            rTMR_{name}_Voted := (0.70 * {chC}) + (0.30 * rTMR_{name}_Prev);")
+    L.append("        END_IF;")
+    L.append("    END_IF;")
+    L.append(f"ELSIF (NOT bTMR_{name}_FltA) THEN")
+    L.append(f"    iTMR_{name}_Mode := 1; (* Critical 1oo1: ChA Only *)")
+    L.append(f"    bTMR_{name}_Degraded := TRUE;")
+    L.append(f"    bTMR_{name}_AllLost := FALSE;")
+    L.append(f"    rTMR_{name}_Voted := (0.50 * {chA}) + (0.50 * rTMR_{name}_Prev);")
+    L.append(f"ELSIF (NOT bTMR_{name}_FltB) THEN")
+    L.append(f"    iTMR_{name}_Mode := 1; (* Critical 1oo1: ChB Only *)")
+    L.append(f"    bTMR_{name}_Degraded := TRUE;")
+    L.append(f"    bTMR_{name}_AllLost := FALSE;")
+    L.append(f"    rTMR_{name}_Voted := (0.50 * {chB}) + (0.50 * rTMR_{name}_Prev);")
+    L.append(f"ELSIF (NOT bTMR_{name}_FltC) THEN")
+    L.append(f"    iTMR_{name}_Mode := 1; (* Critical 1oo1: ChC Only *)")
+    L.append(f"    bTMR_{name}_Degraded := TRUE;")
+    L.append(f"    bTMR_{name}_AllLost := FALSE;")
+    L.append(f"    rTMR_{name}_Voted := (0.50 * {chC}) + (0.50 * rTMR_{name}_Prev);")
+    L.append("ELSE")
+    L.append(f"    iTMR_{name}_Mode := 0; (* 0oo3 Total Triad Loss: Safe Fallback Hold *)")
+    L.append(f"    bTMR_{name}_Degraded := TRUE;")
+    L.append(f"    bTMR_{name}_AllLost := TRUE;")
+    L.append(f"    rTMR_{name}_Voted := {safe_fallback:.4f};")
+    L.append("END_IF;")
+    L.append("")
+    return L
+
+
+def generate_tmr_voting() -> str:
+    lines = []
+    lines.append("(* ============================================================================ *)")
+    lines.append("(* PHASE 1: MULTI-CHANNEL 2oo3 TMR SENSOR VOTING WITH DISCREPANCY TIMERS        *)")
+    lines.append("(* ============================================================================ *)")
+    lines.append("(* Normalize PLC scan delta time [s] with safety bounds [0.2 ms .. 20.0 ms] *)")
+    lines.append("IF rScanTime_ms < 0.2 THEN")
+    lines.append("    rDeltaT_s := 0.0002;")
+    lines.append("ELSIF rScanTime_ms > 20.0 THEN")
+    lines.append("    rDeltaT_s := 0.020;")
+    lines.append("ELSE")
+    lines.append("    rDeltaT_s := rScanTime_ms * 0.001;")
+    lines.append("END_IF;")
+    lines.append("")
+
+    triad_specs = [
+        ("TurretSpd", "rTurretSpeed_ChA_rpm", "rTurretSpeed_ChB_rpm", "rTurretSpeed_ChC_rpm",
+         "bTurretSpeed_ChA_OK", "bTurretSpeed_ChB_OK", "bTurretSpeed_ChC_OK",
+         0.0, 220.0, 2.5, 25.0, 0.0, "rpm", "Main 12-Head Rotary Turret Angular Velocity"),
+        ("FillerPhs", "rFillerPhase_ChA_deg", "rFillerPhase_ChB_deg", "rFillerPhase_ChC_deg",
+         "bFillerPhase_ChA_OK", "bFillerPhase_ChB_OK", "bFillerPhase_ChC_OK",
+         -180.0, 180.0, 0.85, 15.0, 0.0, "deg", "Filler-to-Seamer Electronic Cam Transfer Phase"),
+        ("ChuckAx", "rChuckAxial_ChA_kN", "rChuckAxial_ChB_kN", "rChuckAxial_ChC_kN",
+         "bChuckAxial_ChA_OK", "bChuckAxial_ChB_OK", "bChuckAxial_ChC_OK",
+         0.0, 6.0, 0.12, 20.0, 1.85, "kN", "Main Chuck Axial Clamping Load"),
+        ("GasPress", "rGassingPress_ChA_bar", "rGassingPress_ChB_bar", "rGassingPress_ChC_bar",
+         "bGassingPress_ChA_OK", "bGassingPress_ChB_OK", "bGassingPress_ChC_OK",
+         0.0, 4.0, 0.06, 40.0, 0.65, "bar", "Under-Cover CO2 / N2 / Steam-Vac Manifold Pressure"),
+        ("LiftFrc", "rLifterForce_ChA_N", "rLifterForce_ChB_N", "rLifterForce_ChC_N",
+         "bLifterForce_ChA_OK", "bLifterForce_ChB_OK", "bLifterForce_ChC_OK",
+         0.0, 3500.0, 45.0, 30.0, 1150.0, "N", "Lifter Cam In-Feed Spring Preload Force"),
+        ("OilTemp", "rOilTemp_ChA_degC", "rOilTemp_ChB_degC", "rOilTemp_ChC_degC",
+         "bOilTemp_ChA_OK", "bOilTemp_ChB_OK", "bOilTemp_ChC_OK",
+         -10.0, 130.0, 3.0, 250.0, 45.0, "degC", "Turret Gearbox & Main Spindle Lubrication Oil Temp"),
+    ]
+    for spec in triad_specs:
+        lines.extend(_emit_triad(*spec))
+
+    lines.append("(* --- Derived Turret Throughput [cans/min] & Revolution Wrap Counter --- *)")
+    lines.append("rOutVotedTurretSpeed_rpm  := rTMR_TurretSpd_Voted;")
+    lines.append("rOutVotedGassingPress_bar := rTMR_GasPress_Voted;")
+    lines.append("rOutVotedChuckAxial_kN    := rTMR_ChuckAx_Voted;")
+    lines.append("rEffectiveSpeed_cpm       := rTMR_TurretSpd_Voted * 12.0; (* 12 heads/rev -> 166.67 rpm = 2,000 cans/min *)")
+    lines.append("rOutActualThroughput_cpm  := rEffectiveSpeed_cpm;")
+    lines.append("")
+    lines.append("IF (rPrevTurretAngle_deg > 300.0) AND (rTurretAngle_deg < 60.0) THEN")
+    lines.append("    udiRevolutionCount := udiRevolutionCount + 1;")
+    lines.append("END_IF;")
+    lines.append("rPrevTurretAngle_deg := rTurretAngle_deg;")
+    lines.append("")
+    return "\n".join(lines)
+
+if __name__ == "__main__":
+    s = generate_tmr_voting()
+    print(f"p2_tmr_voting chars: {len(s)}")

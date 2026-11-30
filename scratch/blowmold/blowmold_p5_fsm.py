@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""
+blowmold_p5_fsm.py
+Generates Phase 4: 16/17-Stage Deterministic Production PackML Finite State Machine with 12 EXECUTE phases.
+Complies with ISA-TR88.00.02 (PackML) and industrial blow molding automation standards.
+Top-level PackML States:
+0: STOPPED, 1: STARTING, 2: IDLE, 3: SUSPENDING, 4: SUSPENDED, 5: UNSUSPENDING,
+6: HOLDING, 7: HELD, 8: UNHOLDING, 9: EXECUTE, 10: COMPLETING, 11: COMPLETE,
+12: RESETTING, 13: STOPPING, 14: CLEARING, 15: ABORTING, 16: ABORTED.
+Inside State 9 (EXECUTE): 12 unrolled blow molding phases.
+"""
+
+def generate_phase4_packml():
+    lines = []
+    lines.append("(* ========================================================================================= *)")
+    lines.append("(* PHASE 4: 17-STAGE DETERMINISTIC PRODUCTION PACKML FINITE STATE MACHINE                    *)")
+    lines.append("(* ========================================================================================= *)")
+    lines.append("")
+    lines.append("(* Real-time Dwell and Cycle Timers Accumulation *)")
+    lines.append("tStateDwellTimer := tStateDwellTimer + (rScanTime_ms / 1000.0);")
+    lines.append("tPhaseDwellTimer := tPhaseDwellTimer + (rScanTime_ms / 1000.0);")
+    lines.append("IF ePackMLState = 9 THEN")
+    lines.append("    tCycleTimer := tCycleTimer + (rScanTime_ms / 1000.0);")
+    lines.append("ELSE")
+    lines.append("    tCycleTimer := 0.0;")
+    lines.append("END_IF;")
+    lines.append("")
+
+    lines.append("(* Master Safety Trip Transition Override to ABORTING / ABORTED *)")
+    lines.append("IF bSafetyTripActive AND (ePackMLState <> 15) AND (ePackMLState <> 16) THEN")
+    lines.append("    ePrevState := ePackMLState;")
+    lines.append("    ePackMLState := 15; (* Immediate transition to ABORTING *)")
+    lines.append("    tStateDwellTimer := 0.0;")
+    lines.append("    tPhaseDwellTimer := 0.0;")
+    lines.append("END_IF;")
+    lines.append("")
+
+    lines.append("CASE ePackMLState OF")
+
+    # State 0: STOPPED
+    lines.append("    0: (* STATE_STOPPED: Machine powered down, all actuators safe *)")
+    lines.append("        rExtruderSpeedCmd_MainHDPE := 0.0;")
+    lines.append("        rExtruderSpeedCmd_EVOH := 0.0;")
+    lines.append("        rExtruderSpeedCmd_Adhesive := 0.0;")
+    lines.append("        rExtruderSpeedCmd_Regrind := 0.0;")
+    lines.append("        rMoldFastCloseValve_pct := 0.0;")
+    lines.append("        rMoldLockupPressureCmd_bar := 0.0;")
+    lines.append("        rMoldProportionalOpenValve_pct := 0.0;")
+    lines.append("        bBlowPinInsertCmd := FALSE;")
+    lines.append("        bBlowPinRetractCmd := TRUE;")
+    lines.append("        bPreBlowValveCmd := FALSE;")
+    lines.append("        bMainBlowValveCmd := FALSE;")
+    lines.append("        rCryoCirculationValve_pct := 0.0;")
+    lines.append("        bExhaustVentValveCmd := TRUE;")
+    lines.append("        bRobotExtractPermissive := FALSE;")
+    lines.append("        bTrimmerCycleStartCmd := FALSE;")
+    lines.append("        bScrapConveyorRunCmd := FALSE;")
+    lines.append("        IF bResetCommand AND (NOT bSafetyTripActive) THEN")
+    lines.append("            ePackMLState := 12; (* Transition to RESETTING *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 1: STARTING
+    lines.append("    1: (* STATE_STARTING: Powering hydraulic unit, verifying extruder temperatures *)")
+    lines.append("        IF (rTemp_Extruder_Z1 >= 170.0) AND (rTemp_Extruder_Z8 >= 205.0) AND")
+    lines.append("           (rTemp_DieHead_Z1 >= 210.0) AND (rTemp_DieHead_Z8 >= 220.0) AND")
+    lines.append("           (rHPU_SystemPress_bar >= 190.0) AND (tStateDwellTimer >= 2.0) THEN")
+    lines.append("            ePackMLState := 2; (* Transition to IDLE *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 2: IDLE
+    lines.append("    2: (* STATE_IDLE: Standby ready for production start command *)")
+    lines.append("        rExtruderSpeedCmd_MainHDPE := 5.0; (* Low purge idle speed [rpm] *)")
+    lines.append("        rExtruderSpeedCmd_EVOH := 2.5;")
+    lines.append("        rExtruderSpeedCmd_Adhesive := 2.0;")
+    lines.append("        rExtruderSpeedCmd_Regrind := 4.0;")
+    lines.append("        IF bStartCommand AND (NOT bStopCommand) AND bAutoModeSelected THEN")
+    lines.append("            ePackMLState := 9; (* Transition to EXECUTE *)")
+    lines.append("            eExecutePhase := 1; (* Start at Phase 1 *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("            tPhaseDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 3: SUSPENDING
+    lines.append("    3: (* STATE_SUSPENDING: Pausing upstream feed, decelerating carriages *)")
+    lines.append("        rExtruderSpeedCmd_MainHDPE := 8.0;")
+    lines.append("        IF tStateDwellTimer >= 1.5 THEN")
+    lines.append("            ePackMLState := 4; (* Transition to SUSPENDED *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 4: SUSPENDED
+    lines.append("    4: (* STATE_SUSPENDED: Suspended awaiting downstream clear *)")
+    lines.append("        IF bStartCommand AND (NOT bStopCommand) THEN")
+    lines.append("            ePackMLState := 5; (* Transition to UNSUSPENDING *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 5: UNSUSPENDING
+    lines.append("    5: (* STATE_UNSUSPENDING: Resuming production feed and pressures *)")
+    lines.append("        IF tStateDwellTimer >= 1.2 THEN")
+    lines.append("            ePackMLState := 9; (* Resume EXECUTE *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 6: HOLDING
+    lines.append("    6: (* STATE_HOLDING: Controlled pause during active molding *)")
+    lines.append("        IF tStateDwellTimer >= 1.0 THEN")
+    lines.append("            ePackMLState := 7; (* Transition to HELD *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 7: HELD
+    lines.append("    7: (* STATE_HELD: Waiting operator clear in held state *)")
+    lines.append("        IF bStartCommand THEN")
+    lines.append("            ePackMLState := 8; (* Transition to UNHOLDING *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 8: UNHOLDING
+    lines.append("    8: (* STATE_UNHOLDING: Restoring operating state *)")
+    lines.append("        IF tStateDwellTimer >= 1.0 THEN")
+    lines.append("            ePackMLState := 9; (* Return to EXECUTE *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 9: EXECUTE (with 12 Blow Molding Phases)
+    lines.append("    9: (* STATE_EXECUTE: Automatic high-speed blow molding continuous execution *)")
+    lines.append("        IF bStopCommand THEN")
+    lines.append("            ePackMLState := 10; (* Transition to COMPLETING *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        ELSE")
+    lines.append("            CASE eExecutePhase OF")
+
+    # Phase 1: Die Tooling Zero-Tare & Accumulator Pre-Fill
+    lines.append("                1: (* Phase 1: Die Tooling Zero-Tare & Accumulator Pre-Fill *)")
+    lines.append("                    tZeroTareTimer := tPhaseDwellTimer;")
+    lines.append("                    rExtruderSpeedCmd_MainHDPE := 48.5;")
+    lines.append("                    rExtruderSpeedCmd_EVOH := 22.0;")
+    lines.append("                    rExtruderSpeedCmd_Adhesive := 18.5;")
+    lines.append("                    rExtruderSpeedCmd_Regrind := 38.0;")
+    lines.append("                    bBlowPinInsertCmd := FALSE;")
+    lines.append("                    bBlowPinRetractCmd := TRUE;")
+    lines.append("                    IF (rAccumulator_RamPos_mm >= 42.0) OR (tPhaseDwellTimer >= 3.5) THEN")
+    lines.append("                        bExtrudersSynchronized := TRUE;")
+    lines.append("                        eExecutePhase := 2; (* Transition to Phase 2 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 2: 128-Point Synchronous Parison Extrusion with Dynamic WDS Profiling
+    lines.append("                2: (* Phase 2: 128-Point Synchronous Parison Extrusion with Dynamic WDS Profiling *)")
+    lines.append("                    tParisonExtrudeTimer := tPhaseDwellTimer;")
+    lines.append("                    rAccumulator_DischargeValve_pct := 78.5;")
+    lines.append("                    (* WDS and RDS profiling actively executed in Phase 2 observer & Phase 3 MPC *)")
+    lines.append("                    IF (rVoted_ParisonSagLen_mm >= 1800.0) OR (tPhaseDwellTimer >= 8.5) THEN")
+    lines.append("                        rAccumulator_DischargeValve_pct := 0.0;")
+    lines.append("                        eExecutePhase := 3; (* Transition to Phase 3 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 3: Parison Optical Length Verification
+    lines.append("                3: (* Phase 3: Parison Optical Length Verification *)")
+    lines.append("                    tOpticalVerifyTimer := tPhaseDwellTimer;")
+    lines.append("                    IF (rVoted_ParisonSagLen_mm >= 1845.0) AND (tPhaseDwellTimer >= 0.15) THEN")
+    lines.append("                        eExecutePhase := 4; (* Transition to Phase 4 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 4: Mold Platen High-Speed Shuttle & Close
+    lines.append("                4: (* Phase 4: Mold Platen High-Speed Shuttle & Close *)")
+    lines.append("                    tPlatenCloseTimer := tPhaseDwellTimer;")
+    lines.append("                    bAntiDropPawlRetractCmd := TRUE;")
+    lines.append("                    rMoldFastCloseValve_pct := 82.5;")
+    lines.append("                    IF bMoldLowPressureCloseLimit OR (rMoldPlatenPosition_mm <= 15.0) THEN")
+    lines.append("                        rMoldFastCloseValve_pct := 0.0;")
+    lines.append("                        eExecutePhase := 5; (* Transition to Phase 5 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 5: Hydraulic Toggling Lock 2,500 kN
+    lines.append("                5: (* Phase 5: Hydraulic Toggling Lock 2,500 kN *)")
+    lines.append("                    tToggleLockTimer := tPhaseDwellTimer;")
+    lines.append("                    rMoldLockupPressureCmd_bar := 255.0;")
+    lines.append("                    rClampTonnageSet_kN := 2500.0;")
+    lines.append("                    IF (rVoted_ClampTonnage_kN >= 2450.0) AND (bMoldTonnageLockedLimit OR (tPhaseDwellTimer >= 0.85)) THEN")
+    lines.append("                        eExecutePhase := 6; (* Transition to Phase 6 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 6: Pre-Blow Air Injection & Bottom Needle Pierce
+    lines.append("                6: (* Phase 6: Pre-Blow Air Injection & Bottom Needle Pierce *)")
+    lines.append("                    tPreBlowTimer := tPhaseDwellTimer;")
+    lines.append("                    bBlowPinInsertCmd := TRUE;")
+    lines.append("                    bBlowPinRetractCmd := FALSE;")
+    lines.append("                    bPreBlowValveCmd := TRUE;")
+    lines.append("                    rPreBlowValve_PressSet_bar := 2.50;")
+    lines.append("                    bExhaustVentValveCmd := FALSE;")
+    lines.append("                    IF (rBlowPinPosition_mm >= 125.0) AND (tPhaseDwellTimer >= 0.80) THEN")
+    lines.append("                        bPreBlowValveCmd := FALSE;")
+    lines.append("                        eExecutePhase := 7; (* Transition to Phase 7 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 7: High-Pressure 12 bar Main Blow Expansion
+    lines.append("                7: (* Phase 7: High-Pressure 12 bar Main Blow Expansion *)")
+    lines.append("                    tMainBlowTimer := tPhaseDwellTimer;")
+    lines.append("                    bMainBlowValveCmd := TRUE;")
+    lines.append("                    rMainBlowValve_PressSet_bar := 12.00;")
+    lines.append("                    bBottomNeedleBlowCmd := TRUE;")
+    lines.append("                    rBottomNeedle_PressSet_bar := 12.00;")
+    lines.append("                    bExhaustVentValveCmd := FALSE;")
+    lines.append("                    IF (rVoted_BlowNeedlePress_bar >= 11.5) AND (tPhaseDwellTimer >= 4.50) THEN")
+    lines.append("                        eExecutePhase := 8; (* Transition to Phase 8 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 8: In-Mold Solidification Cooling Dwell
+    lines.append("                8: (* Phase 8: In-Mold Solidification Cooling Dwell *)")
+    lines.append("                    tCoolingDwellTimer := tPhaseDwellTimer;")
+    lines.append("                    rMoldCooling_ProportionalValve_pct := 95.0;")
+    lines.append("                    IF tPhaseDwellTimer >= 6.50 THEN")
+    lines.append("                        eExecutePhase := 9; (* Transition to Phase 9 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 9: Nitrogen Internal Chilling Flush
+    lines.append("                9: (* Phase 9: Nitrogen Internal Chilling Flush *)")
+    lines.append("                    tNitrogenPurgeTimer := tPhaseDwellTimer;")
+    lines.append("                    rCryoCirculationValve_pct := 85.0;")
+    lines.append("                    rCryoSupplyValve_pct := 75.0;")
+    lines.append("                    IF (aX_State[5] <= 85.0) OR (tPhaseDwellTimer >= 10.00) THEN")
+    lines.append("                        rCryoCirculationValve_pct := 0.0;")
+    lines.append("                        rCryoSupplyValve_pct := 0.0;")
+    lines.append("                        bMainBlowValveCmd := FALSE;")
+    lines.append("                        bBottomNeedleBlowCmd := FALSE;")
+    lines.append("                        eExecutePhase := 10; (* Transition to Phase 10 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 10: Exhaust Depressurization Bleed
+    lines.append("                10: (* Phase 10: Exhaust Depressurization Bleed *)")
+    lines.append("                    tExhaustDecompTimer := tPhaseDwellTimer;")
+    lines.append("                    bExhaustVentValveCmd := TRUE;")
+    lines.append("                    rExhaustBleedValve_pct := 100.0;")
+    lines.append("                    IF (rVoted_BlowNeedlePress_bar <= 0.25) AND (tPhaseDwellTimer >= 1.20) THEN")
+    lines.append("                        eExecutePhase := 11; (* Transition to Phase 11 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 11: Mold Clamp Open & Part Strip
+    lines.append("                11: (* Phase 11: Mold Clamp Open & Part Strip *)")
+    lines.append("                    tMoldOpenTimer := tPhaseDwellTimer;")
+    lines.append("                    bBlowPinInsertCmd := FALSE;")
+    lines.append("                    bBlowPinRetractCmd := TRUE;")
+    lines.append("                    rMoldLockupPressureCmd_bar := 0.0;")
+    lines.append("                    rMoldProportionalOpenValve_pct := 75.0;")
+    lines.append("                    IF bMoldFullyOpenLimit OR (rPlatenStation1_Pos_mm >= 1200.0) THEN")
+    lines.append("                        rMoldProportionalOpenValve_pct := 0.0;")
+    lines.append("                        bAntiDropPawlRetractCmd := FALSE; (* Engage anti-drop pawl *)")
+    lines.append("                        eExecutePhase := 12; (* Transition to Phase 12 *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    # Phase 12: Robotic Part Unload & Flash Trimming Handshake
+    lines.append("                12: (* Phase 12: Robotic Part Unload & Flash Trimming Handshake *)")
+    lines.append("                    tRobotUnloadTimer := tPhaseDwellTimer;")
+    lines.append("                    bRobotExtractPermissive := TRUE;")
+    lines.append("                    IF bRobotGripperClosed AND (tPhaseDwellTimer >= 1.5) THEN")
+    lines.append("                        bTrimmerCycleStartCmd := TRUE;")
+    lines.append("                    END_IF;")
+    lines.append("                    IF bRobotPartExtracted AND bTrimmerPunchInHome AND (tPhaseDwellTimer >= 4.2) THEN")
+    lines.append("                        bRobotExtractPermissive := FALSE;")
+    lines.append("                        bTrimmerCycleStartCmd := FALSE;")
+    lines.append("                        bScrapConveyorRunCmd := TRUE;")
+    lines.append("                        rCycleTimeCurrent_s := tCycleTimer;")
+    lines.append("                        IF (rMinWallThickness_Measured_mm >= rTrip_WallThick_LL_mm) AND (rContainerVolume_Calculated_L >= 48.5) THEN")
+    lines.append("                            udiTotalTanksProduced := udiTotalTanksProduced + 1;")
+    lines.append("                        ELSE")
+    lines.append("                            udiTotalScrapTanks := udiTotalScrapTanks + 1;")
+    lines.append("                        END_IF;")
+    lines.append("                        eExecutePhase := 1; (* Loop back to Phase 1 for continuous production *)")
+    lines.append("                        tPhaseDwellTimer := 0.0;")
+    lines.append("                    END_IF;")
+    lines.append("")
+
+    lines.append("            END_CASE;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 10: COMPLETING
+    lines.append("    10: (* STATE_COMPLETING: Graceful production batch completion cycle *)")
+    lines.append("        IF eExecutePhase = 1 THEN")
+    lines.append("            ePackMLState := 11; (* Transition to COMPLETE *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 11: COMPLETE
+    lines.append("    11: (* STATE_COMPLETE: Production batch complete, idle standby *)")
+    lines.append("        rExtruderSpeedCmd_MainHDPE := 0.0;")
+    lines.append("        IF bResetCommand THEN")
+    lines.append("            ePackMLState := 12; (* Transition to RESETTING *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 12: RESETTING
+    lines.append("    12: (* STATE_RESETTING: Resetting alarms, homing carriages, checking safety *)")
+    lines.append("        IF (NOT bSafetyTripActive) AND (tStateDwellTimer >= 1.5) THEN")
+    lines.append("            ePackMLState := 1; (* Transition to STARTING *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 13: STOPPING
+    lines.append("    13: (* STATE_STOPPING: Bringing all machine axes to controlled stop *)")
+    lines.append("        IF tStateDwellTimer >= 1.5 THEN")
+    lines.append("            ePackMLState := 0; (* Transition to STOPPED *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 14: CLEARING
+    lines.append("    14: (* STATE_CLEARING: Purging fault conditions after emergency abort *)")
+    lines.append("        IF (NOT bSafetyTripActive) AND (tStateDwellTimer >= 2.0) THEN")
+    lines.append("            ePackMLState := 0; (* Transition to STOPPED *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 15: ABORTING
+    lines.append("    15: (* STATE_ABORTING: Immediate fast de-energization of all hazardous energy *)")
+    lines.append("        rExtruderSpeedCmd_MainHDPE := 0.0;")
+    lines.append("        rExtruderSpeedCmd_EVOH := 0.0;")
+    lines.append("        rExtruderSpeedCmd_Adhesive := 0.0;")
+    lines.append("        rExtruderSpeedCmd_Regrind := 0.0;")
+    lines.append("        rMoldFastCloseValve_pct := 0.0;")
+    lines.append("        rMoldLockupPressureCmd_bar := 0.0;")
+    lines.append("        rMoldProportionalOpenValve_pct := 15.0; (* Slow creep open *)")
+    lines.append("        bBlowPinInsertCmd := FALSE;")
+    lines.append("        bBlowPinRetractCmd := TRUE;")
+    lines.append("        bPreBlowValveCmd := FALSE;")
+    lines.append("        bMainBlowValveCmd := FALSE;")
+    lines.append("        bBottomNeedleBlowCmd := FALSE;")
+    lines.append("        rCryoCirculationValve_pct := 0.0;")
+    lines.append("        bExhaustVentValveCmd := TRUE;")
+    lines.append("        bRobotExtractPermissive := FALSE;")
+    lines.append("        bTrimmerCycleStartCmd := FALSE;")
+    lines.append("        bScrapConveyorRunCmd := FALSE;")
+    lines.append("        IF tStateDwellTimer >= 0.5 THEN")
+    lines.append("            ePackMLState := 16; (* Transition to ABORTED *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    # State 16: ABORTED
+    lines.append("    16: (* STATE_ABORTED: Cat 4 PL e safe state locked *)")
+    lines.append("        IF bResetCommand AND (NOT bSafetyTripActive) THEN")
+    lines.append("            ePackMLState := 14; (* Transition to CLEARING *)")
+    lines.append("            tStateDwellTimer := 0.0;")
+    lines.append("        END_IF;")
+    lines.append("")
+
+    lines.append("END_CASE;")
+    lines.append("")
+    return "\n".join(lines)
+
+if __name__ == "__main__":
+    content = generate_phase4_packml()
+    print(f"Phase 4 PackML generated: {len(content):,} characters, {len(content.splitlines()):,} lines.")
